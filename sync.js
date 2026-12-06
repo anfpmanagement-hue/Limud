@@ -206,6 +206,16 @@
       '<button class="btn primary" data-lz="banner-on">Turn on</button><button class="btn" data-lz="dismiss" aria-label="Not now">Not now</button></div>');
   }
 
+  // Tapping "Today" (bottom bar or the Limud name) always jumps back to today's daf,
+  // even after stepping to another day.
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href="#today"]');
+    if (!a) return;
+    var back = document.querySelector('.backtoday [data-act="goto"]');
+    if (back) back.click();
+    window.scrollTo(0, 0);
+  }, true);
+
   function start() {
     attach();
     sync(true);
