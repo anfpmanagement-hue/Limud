@@ -258,6 +258,8 @@ main{ max-width: 1120px; margin: 0 auto; padding: 8px 18px 24px; }
 .hrow li .k{ color: var(--ink-2); font-size: .9rem; min-width: 4.5em; }
 .hrow li [lang=he]{ font: 600 1.2rem/1.3 var(--he); margin-left: auto; }
 .hrow li.notdone [lang=he]{ color: var(--missed); font-weight: 500; }
+.hrow li.notyet [lang=he]{ color: var(--ink-2); font-weight: 500; }
+.hrow li .ok{ color: var(--binding); font-weight: 700; }
 .hrow li .late{ color: var(--gilt); font-size: .85rem; flex-basis: 100%; text-align: right; }
 .hrow .fix{ justify-self: start; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--missed); color: var(--missed); font-weight: 700; margin-top: 6px; }
 .empty{ padding: 28px 4px; color: var(--ink-2); }
@@ -745,14 +747,14 @@ function renderHistory() {
   const today = todayKey(), start = startKey();
   const fc = firstChecked();
   let from = start < (fc || start) ? start : (fc || start);
+  if (hfilter !== "missed") from = "2020-01-05"; // show every past day, learned or not
   const rows = [];
   for (let k = today; k >= from && rows.length < hlimit + 1; k = addDays(k, -1)) {
     const r = store.days[k] || {};
     const its = items(k);
     if (hfilter === "missed") { if (k < today && k >= start && status(k) !== "done") rows.push(k); }
-    else if (hfilter === "daf") { if (r.daf) rows.push(k); }
-    else if (hfilter === "nach") { if (r.nach && its.includes("nach")) rows.push(k); }
-    else if (r.daf || r.nach) rows.push(k);
+    else if (hfilter === "nach") { if (its.includes("nach")) rows.push(k); }
+    else rows.push(k);
   }
   const more = rows.length > hlimit;
   if (more) rows.pop();
@@ -765,12 +767,12 @@ function renderHistory() {
     for (const it of items(k)) {
       if (hfilter === "daf" && it !== "daf") continue;
       if (hfilter === "nach" && it !== "nach") continue;
-      if (hfilter === "all" && !r[it]) continue;
       if (hfilter === "missed" && r[it]) continue;
       const text = it === "daf" ? daf(k).text : nach(k).text;
       const at = r[it + "At"];
       const late = r[it] && at && at >= endOf(k);
-      lis += `<li class="${r[it] ? "" : "notdone"}"><span class="k">${it === "daf" ? "Daf" : nach(k).review ? "Nach review" : "Nach"}</span>${he(text)}${late ? `<span class="late">Made up on ${esc(enShort(keyOf(new Date(at))))}</span>` : ""}</li>`;
+      const cls = r[it] ? "" : (k < today && k >= start ? "notdone" : "notyet");
+      lis += `<li class="${cls}"><span class="k">${it === "daf" ? "Daf" : nach(k).review ? "Nach review" : "Nach"}${r[it] ? ` <span class="ok" aria-label="learned">✓</span>` : ""}</span>${he(text)}${late ? `<span class="late">Made up on ${esc(enShort(keyOf(new Date(at))))}</span>` : ""}</li>`;
     }
     list += `<div class="hrow"><div class="hd">${he(hnum(h.d))}<small>${esc(enShort(k))}</small></div><div><ul>${lis}</ul>${hfilter === "missed" ? `<button class="fix" data-act="day" data-key="${k}">Check off</button>` : ""}</div></div>`;
   }
@@ -801,7 +803,7 @@ function renderHistory() {
   const isOpen = prevOpen ? prevOpen.open : wide;
   const F = [["all", "All"], ["daf", "Daf"], ["nach", "Nach"], ["missed", "Missed"]];
   $("#v-history").innerHTML = `
-    <div class="histhead"><h1>Learned so far</h1>
+    <div class="histhead"><h1>${hfilter === "missed" ? "Missed days" : "All limudim"}</h1>
       <div class="filters" role="group" aria-label="Show">${F.map(([f, t]) => `<button data-act="filter" data-f="${f}" aria-pressed="${hfilter === f}">${t}</button>`).join("")}</div>
     </div>
     <div class="histgrid">
