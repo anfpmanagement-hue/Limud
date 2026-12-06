@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Limud</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Limud">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#eef0ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101613" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Frank+Ruhl+Libre:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet and steady, like a note in the margin of a sefer; few words, plain verbs, never cheerleading.
+   IDEA: each day is a title page (sha'ar) - today's two limudim stand inside its arch, and checking one off presses an ink seal.
+   PICTURE: a double-ruled arch holding the Hebrew date and two large Hebrew lines (masechta + daf, sefer + perakim) with a seal beside each.
+   COLOUR and TYPE: cool page-white and sefer-binding green with ink; brick only for days still open; Frank Ruhl Libre for Hebrew, Assistant for English UI.
+   LAYOUT: one centred column for Today (arch, week strip, tally); Year is a month grid that stacks to one column under 600px; History is a list beside a shelf of Nach seforim. */
+
+:root{
+  color-scheme: light dark;
+  --paper: light-dark(#EEF1EC, #131B17);
+  --leaf: light-dark(#FAFBF7, #1A2420);
+  --ink: light-dark(#1C2420, #E3E8E1);
+  --ink-2: light-dark(#56615B, #9DA9A2);
+  --ink-3: light-dark(#8A948E, #6D7a73);
+  --rule: light-dark(#CBD3CB, #2E3B35);
+  --binding: light-dark(#2A5A49, #8CC3A9);
+  --on-binding: light-dark(#F5FAF6, #0F1E18);
+  --binding-soft: light-dark(#D9E7DF, #213A30);
+  --missed: light-dark(#9E4237, #E5907F);
+  --missed-soft: light-dark(#F2DFDA, #3B2522);
+  --gilt: light-dark(#7E5F1D, #D3B66E);
+  --focus: light-dark(#1F5FA8, #8CB8F0);
+  --he: "Frank Ruhl Libre", "David Libre", "Noto Serif Hebrew", serif;
+  --ui: "Assistant", "Heebo", system-ui, sans-serif;
+}
+:root[data-theme=light]{ color-scheme: light; }
+:root[data-theme=dark]{ color-scheme: dark; }
+
+*{ box-sizing: border-box; }
+html{ -webkit-text-size-adjust: 100%; }
+body{
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--ui);
+  min-height: 100vh;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+[lang=he]{ font-family: var(--he); }
+button{ font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible{ outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
+h1,h2,h3,p{ margin: 0; }
+[hidden]{ display: none !important; }
+.sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* ---------- header and navigation ---------- */
+.top{
+  display: flex; align-items: center; gap: 12px;
+  max-width: 1120px; margin: 0 auto; padding: 14px 18px 6px;
+}
+.brand{ display: flex; align-items: center; gap: 10px; margin-right: auto; text-decoration: none; color: var(--ink); }
+.brand svg{ width: 30px; height: 30px; color: var(--binding); }
+.brand b{ font: 700 1.15rem/1 var(--ui); letter-spacing: .01em; }
+.brand span[lang=he]{ font-size: 1.15rem; color: var(--ink-2); }
+.status{ font-size: .85rem; color: var(--ink-2); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.status i{ width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); display: inline-block; }
+.status[data-s=saved] i{ background: var(--binding); }
+.status[data-s=local] i{ background: var(--gilt); }
+.status[data-s=err] i{ background: var(--missed); }
+.iconbtn{ width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2); }
+.iconbtn:hover{ background: var(--binding-soft); color: var(--ink); }
+.iconbtn svg{ width: 22px; height: 22px; }
+
+nav.tabs{
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; justify-content: space-around;
+  background: var(--leaf); border-top: 1px solid var(--rule);
+  padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+}
+nav.tabs a{
+  flex: 1; max-width: 160px; min-height: 56px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--ink-2); text-decoration: none; font-size: .85rem; font-weight: 600; border-radius: 12px;
+}
+nav.tabs a svg{ width: 22px; height: 22px; }
+nav.tabs a[aria-current=page]{ color: var(--binding); }
+nav.tabs a[aria-current=page] svg{ stroke-width: 2.2; }
+
+@media (min-width: 900px){
+  body{ padding-bottom: 40px; }
+  nav.tabs{ position: static; background: none; border: 0; padding: 0; gap: 4px; flex: 0 0 auto; }
+  nav.tabs a{ flex-direction: row; min-height: 44px; padding: 0 16px; font-size: 1rem; gap: 8px; }
+  nav.tabs a:hover{ background: var(--binding-soft); }
+  nav.tabs a[aria-current=page]{ background: var(--binding-soft); }
+  .top{ gap: 20px; }
+  .brand{ margin-right: 0; }
+  .top .spacer{ flex: 1; }
+}
+@media (max-width: 899px){ .top .spacer{ display: none; } }
+
+main{ max-width: 1120px; margin: 0 auto; padding: 8px 18px 24px; }
+.view{ display: none; }
+.view.on{ display: block; }
+
+/* ---------- Today: the title-page arch ---------- */
+.today-wrap{ max-width: 620px; margin: 6px auto 0; }
+.leaf{
+  position: relative;
+  background: var(--leaf);
+  border: 1px solid var(--rule);
+  border-radius: 300px 300px 22px 22px / 150px 150px 22px 22px;
+  box-shadow: inset 0 0 0 7px var(--leaf), inset 0 0 0 8px var(--rule);
+  padding: 46px 22px 22px;
+}
+.dayhead{ display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 6px; text-align: center; }
+.step{ width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
+.step:hover{ background: var(--binding-soft); color: var(--ink); }
+.step svg{ width: 22px; height: 22px; }
+.hdate{ font: 500 clamp(1.9rem, 7.4vw, 2.7rem)/1.15 var(--he); letter-spacing: 0; }
+.edate{ color: var(--ink-2); font-size: 1rem; margin-top: 4px; }
+.backtoday{ text-align: center; margin-top: 2px; }
+.linkbtn{ color: var(--binding); font-weight: 600; min-height: 44px; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+.items{ margin-top: 22px; border-top: 1px solid var(--rule); }
+.limud{
+  width: 100%; text-align: left;
+  display: grid; grid-template-columns: 64px 1fr; grid-template-areas: "seal what" "seal he" "seal when";
+  column-gap: 16px; align-items: center;
+  padding: 20px 6px 20px 4px; border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+}
+.limud:last-child{ border-bottom: 0; }
+.limud:hover .seal circle.ring{ stroke: var(--binding); }
+.limud .what{ grid-area: what; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.limud .kind{ font-weight: 700; font-size: 1.02rem; }
+.limud .sub{ color: var(--ink-2); font-size: .95rem; }
+.limud .he{
+  grid-area: he; text-align: right; display: block;
+  font: 700 clamp(2.3rem, 10.5vw, 3.5rem)/1.12 var(--he);
+  margin: 4px 0 2px; overflow-wrap: anywhere;
+}
+.limud .when{ grid-area: when; color: var(--ink-2); font-size: .92rem; }
+.limud .note{ display: block; color: var(--gilt); font-size: .9rem; margin-top: 2px; }
+.seal{ grid-area: seal; width: 60px; height: 60px; align-self: center; }
+.seal svg{ width: 60px; height: 60px; display: block; overflow: visible; }
+.seal .ring{ fill: none; stroke: var(--ink-3); stroke-width: 2; transition: stroke .2s; }
+.seal .ink{ fill: var(--binding); transform-origin: 30px 30px; transform: scale(0); }
+.seal .tick{ fill: none; stroke: var(--on-binding); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; }
+.limud[aria-pressed=true] .seal .ink{ transform: scale(1); }
+.limud[aria-pressed=true] .seal .tick{ stroke-dashoffset: 0; }
+.limud[aria-pressed=true] .seal .ring{ stroke: var(--binding); }
+.limud[aria-pressed=true] .he{ color: var(--binding); }
+.limud.missed .seal .ring{ stroke: var(--missed); stroke-dasharray: 4 5; }
+.limud.missed .when{ color: var(--missed); }
+
+/* the one purposeful motion: the seal is pressed */
+@media (prefers-reduced-motion: no-preference){
+  .limud.just .seal .ink{ animation: press .52s cubic-bezier(.2,.9,.25,1.25) both; }
+  .limud.just .seal .tick{ animation: draw .38s .22s ease-out both; }
+  .limud.just .he{ animation: settle .6s ease-out both; }
+}
+@keyframes press{ 0%{ transform: scale(.15); opacity: .4; } 60%{ transform: scale(1.12); opacity: 1; } 100%{ transform: scale(1); } }
+@keyframes draw{ from{ stroke-dashoffset: 40; } to{ stroke-dashoffset: 0; } }
+@keyframes settle{ from{ color: var(--ink); } to{ color: var(--binding); } }
+
+.nolimud{ padding: 22px 6px 20px 84px; color: var(--ink-2); }
+.nolimud b{ color: var(--ink); font-weight: 700; display: block; }
+
+/* week strip */
+.week{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 18px 4px 0; }
+.wd{
+  min-height: 58px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 1px solid transparent; color: var(--ink-2);
+}
+.wd small{ font-size: .78rem; }
+.wd span{ font: 600 1.1rem/1 var(--he); }
+.wd:hover{ border-color: var(--rule); }
+.wd.done{ background: var(--binding); color: var(--on-binding); }
+.wd.partial{ background: var(--binding-soft); color: var(--binding); border-color: var(--binding); }
+.wd.missed{ background: var(--missed-soft); color: var(--missed); }
+.wd.sel{ outline: 2px solid var(--ink); outline-offset: 2px; }
+.wd.istoday small{ font-weight: 700; }
+
+.tally{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 18px 6px 0; }
+.streak{ color: var(--ink-2); }
+.streak b{ color: var(--ink); font-weight: 700; }
+.catchup{
+  min-height: 44px; padding: 0 18px; border-radius: 22px;
+  border: 1.5px solid var(--missed); color: var(--missed); font-weight: 700;
+}
+.catchup:hover{ background: var(--missed-soft); }
+.allclear{ color: var(--binding); font-weight: 600; }
+
+/* ---------- Year ---------- */
+.yearhead{ display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+.yearhead h1{ font: 500 clamp(1.9rem, 6vw, 2.5rem)/1.1 var(--he); min-width: 7ch; text-align: center; }
+.ysub{ text-align: center; color: var(--ink-2); margin-top: 2px; }
+.spine{ display: flex; height: 26px; margin: 20px auto 0; max-width: 820px; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule); background: var(--leaf); }
+.spine i{ flex: 1; display: block; }
+.spine i.done{ background: var(--binding); }
+.spine i.partial{ background: linear-gradient(to top, var(--binding) 50%, var(--binding-soft) 50%); }
+.spine i.missed{ background: var(--missed); }
+.spine i.today{ background: var(--ink); }
+.ysum{ text-align: center; margin: 12px auto 0; max-width: 640px; color: var(--ink-2); }
+.ysum b{ color: var(--ink); }
+.legend{ display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin: 12px 0 4px; font-size: .9rem; color: var(--ink-2); }
+.legend span{ display: inline-flex; align-items: center; gap: 6px; }
+.legend i{ width: 16px; height: 16px; border-radius: 5px; display: inline-block; border: 1px solid var(--rule); }
+.months{ display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 26px 26px; margin-top: 22px; }
+.month h2{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px 6px; border-bottom: 1px solid var(--rule); margin-bottom: 6px; }
+.month h2 [lang=he]{ font: 600 1.45rem/1.1 var(--he); }
+.month h2 .en{ font: 500 .92rem var(--ui); color: var(--ink-2); direction: ltr; }
+.wk, .mgrid{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.wk span{ text-align: center; font: 500 .85rem var(--he); color: var(--ink-3); padding: 2px 0; }
+.cell{
+  aspect-ratio: 1; min-height: 32px; border-radius: 9px;
+  display: grid; place-items: center; position: relative;
+  font: 500 .98rem/1 var(--he); color: var(--ink-2);
+}
+.cell:hover{ background: var(--binding-soft); }
+.cell.before{ color: var(--ink-3); }
+.cell.done{ background: var(--binding); color: var(--on-binding); }
+.cell.partial{ background: var(--binding-soft); color: var(--binding); box-shadow: inset 0 0 0 2px var(--binding); }
+.cell.missed{ background: var(--missed-soft); color: var(--missed); }
+.cell.upcoming{ color: var(--ink); }
+.cell.today{ box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); font-weight: 700; }
+.cell.today.done{ box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--on-binding); }
+.cell.nonach::after{ content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .5; }
+@media (max-width: 599px){
+  .months{ grid-template-columns: 1fr; }
+  .cell{ min-height: 44px; font-size: 1.08rem; }
+}
+
+/* ---------- History ---------- */
+.histhead{ display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.histhead h1{ font: 700 1.7rem/1.2 var(--ui); }
+.filters{ display: flex; gap: 4px; background: var(--leaf); border: 1px solid var(--rule); border-radius: 24px; padding: 3px; }
+.filters button{ min-height: 40px; min-width: 44px; padding: 0 14px; border-radius: 20px; font-weight: 600; color: var(--ink-2); }
+.filters button[aria-pressed=true]{ background: var(--binding); color: var(--on-binding); }
+.filters button[data-f=missed][aria-pressed=true]{ background: var(--missed); }
+.histgrid{ display: grid; grid-template-columns: 1fr; gap: 26px; margin-top: 16px; }
+@media (max-width: 899px){ .shelf{ order: -1; } }
+@media (min-width: 900px){ .histgrid{ grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } .shelf{ position: sticky; top: 12px; } }
+.hmonth{ font: 600 1.25rem/1.2 var(--he); color: var(--ink-2); margin: 18px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); text-align: right; }
+.hmonth:first-child{ margin-top: 0; }
+.hrow{ display: grid; grid-template-columns: 76px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); align-items: center; }
+.hrow .hd{ text-align: center; }
+.hrow .hd [lang=he]{ display: block; font: 600 1.6rem/1.1 var(--he); }
+.hrow .hd small{ color: var(--ink-2); font-size: .82rem; }
+.hrow ul{ list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.hrow li{ display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.hrow li .k{ color: var(--ink-2); font-size: .9rem; min-width: 4.5em; }
+.hrow li [lang=he]{ font: 600 1.2rem/1.3 var(--he); margin-left: auto; }
+.hrow li.notdone [lang=he]{ color: var(--missed); font-weight: 500; }
+.hrow li .late{ color: var(--gilt); font-size: .85rem; flex-basis: 100%; text-align: right; }
+.hrow .fix{ justify-self: start; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--missed); color: var(--missed); font-weight: 700; margin-top: 6px; }
+.empty{ padding: 28px 4px; color: var(--ink-2); }
+.empty b{ color: var(--ink); display: block; font-size: 1.1rem; }
+.more{ margin-top: 14px; }
+
+.shelf{ background: var(--leaf); border: 1px solid var(--rule); border-radius: 16px; padding: 4px 16px 12px; }
+.shelf summary{ min-height: 48px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; list-style: none; }
+.shelf summary::-webkit-details-marker{ display: none; }
+.shelf summary::after{ content: ""; width: 9px; height: 9px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); margin: -4px 6px 0; transition: transform .2s; }
+.shelf[open] summary::after{ transform: rotate(225deg); margin-top: 4px; }
+.shelf .yr{ color: var(--ink-2); font-size: .9rem; margin: -6px 0 8px; }
+.sefer{ padding: 8px 0; border-top: 1px solid var(--rule); }
+.sefer .row{ display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sefer [lang=he]{ font: 600 1.18rem/1.3 var(--he); }
+.sefer .n{ color: var(--ink-2); font-size: .88rem; white-space: nowrap; }
+.sefer.complete .n{ color: var(--binding); font-weight: 700; }
+.ticks{ display: flex; gap: 2px; margin-top: 6px; direction: rtl; }
+.ticks i{ flex: 1; height: 8px; border-radius: 2px; background: var(--rule); max-width: 18px; }
+.ticks i.done{ background: var(--binding); }
+.ticks i.missed{ background: var(--missed); }
+
+/* ---------- Sheet (dialog) ---------- */
+dialog.sheet{
+  border: 0; padding: 0; color: var(--ink); background: var(--leaf);
+  width: min(560px, 100vw); max-width: 100vw; max-height: 88vh;
+  border-radius: 22px; box-shadow: 0 20px 60px rgb(0 0 0 / .28);
+}
+dialog.sheet::backdrop{ background: rgb(10 20 15 / .45); }
+@media (max-width: 599px){
+  dialog.sheet{ margin: auto 0 0; width: 100vw; border-radius: 22px 22px 0 0; max-height: 90vh; }
+}
+.sheet-in{ padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); }
+.sheet-head{ display: flex; align-items: center; gap: 8px; padding-bottom: 6px; }
+.sheet-head h2{ flex: 1; font: 700 1.25rem/1.25 var(--ui); }
+.sheet-head h2 [lang=he]{ font: 600 1.6rem/1.2 var(--he); }
+.sheet-sub{ color: var(--ink-2); margin-bottom: 4px; }
+.sheet .items{ margin-top: 8px; }
+.sheet .limud .he{ font-size: clamp(1.9rem, 8vw, 2.4rem); }
+.sheet .limud{ padding: 14px 4px; }
+.sheet .seal, .sheet .seal svg{ width: 52px; height: 52px; }
+.sheet .limud{ grid-template-columns: 56px 1fr; }
+.openlist{ list-style: none; margin: 4px 0 0; padding: 0; }
+.openlist li{ padding: 12px 0; border-top: 1px solid var(--rule); }
+.openlist .od{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.openlist .od [lang=he]{ font: 600 1.25rem/1.2 var(--he); }
+.openlist .od small{ color: var(--ink-2); }
+.chips{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+.chip{
+  min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--rule);
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.chip [lang=he]{ font: 600 1.1rem var(--he); }
+.chip small{ color: var(--ink-2); font-size: .82rem; }
+.chip .box{ width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--missed); display: grid; place-items: center; }
+.chip[aria-pressed=true]{ border-color: var(--binding); background: var(--binding-soft); }
+.chip[aria-pressed=true] .box{ background: var(--binding); border-color: var(--binding); }
+.chip[aria-pressed=true] .box::after{ content: ""; width: 5px; height: 9px; border: solid var(--on-binding); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.field{ display: grid; gap: 6px; margin: 12px 0; }
+.field label{ font-weight: 700; }
+.field input{ font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; min-height: 46px; padding: 0 12px; }
+.help{ color: var(--ink-2); font-size: .95rem; }
+.actions{ display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.btn{ min-height: 46px; padding: 0 20px; border-radius: 23px; font-weight: 700; border: 1.5px solid var(--rule); }
+.btn.primary{ background: var(--binding); color: var(--on-binding); border-color: var(--binding); }
+.fine{ color: var(--ink-3); font-size: .85rem; margin-top: 16px; }
+
+@media (max-width: 380px){
+  main{ padding-left: 12px; padding-right: 12px; }
+  .leaf{ padding: 40px 14px 16px; }
+  .limud{ grid-template-columns: 52px 1fr; column-gap: 12px; }
+  .seal, .seal svg{ width: 50px; height: 50px; }
+  .nolimud{ padding-left: 66px; }
+  .status span{ display: none; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#today" aria-label="Limud tracker, today">
+    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M16 9c-3-2.2-7-2.6-11-2v17c4-.6 8-.2 11 2 3-2.2 7-2.6 11-2V7c-4-.6-8-.2-11 2z"/><path d="M16 9v17"/></svg>
+    <b>Limud</b><span lang="he" dir="rtl">לימוד</span>
+  </a>
+  <span class="spacer"></span>
+  <nav class="tabs" aria-label="Views">
+    <a href="#today" data-route="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C9.8 5 7 4.7 3.5 5.2v13c3.5-.5 6.3-.2 8.5 1.3 2.2-1.5 5-1.8 8.5-1.3v-13C17 4.7 14.2 5 12 6.5z"/><path d="M12 6.5v13"/></svg>Today</a>
+    <a href="#year" data-route="year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" stroke-width="2.6" stroke-linecap="round"/></svg>Year</a>
+    <a href="#history" data-route="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="9.5" y="6" width="4" height="14" rx="1"/><path d="M15.4 7.6l3.8-1 3.3 12.4-3.8 1z"/></svg>History</a>
+  </nav>
+  <p class="status" id="status" data-s="wait" role="status"><i></i><span>Opening your saved learning</span></p>
+  <button class="iconbtn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+</header>
+
+<main>
+  <section class="view" id="v-today" aria-label="Today"></section>
+  <section class="view" id="v-year" aria-label="Year"></section>
+  <section class="view" id="v-history" aria-label="History"></section>
+</main>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-in">
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button class="iconbtn" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="sheet-body"></div>
+  </div>
+</dialog>
+
+<script src="nach-schedule.js"></script>
+<script>
+{
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const he = (s, tag = "span", cls = "") => `<${tag} lang="he" dir="rtl"${cls ? ` class="${cls}"` : ""}>${esc(s)}</${tag}>`;
+const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const pad = n => String(n).padStart(2, "0");
+const keyOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const dateOf = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = dateOf(k); return keyOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+const todayKey = () => keyOf(new Date());
+const endOf = k => dateOf(addDays(k, 1)).getTime();
+
+/* ---------- Hebrew numerals and dates ---------- */
+function gem(n) {
+  const ones = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"];
+  const tens = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"];
+  const hund = ["", "ק", "ר", "ש", "ת"];
+  let s = "", h = Math.floor(n / 100);
+  while (h > 4) { s += "ת"; h -= 4; }
+  s += hund[h];
+  const r = n % 100;
+  if (r === 15) s += "טו"; else if (r === 16) s += "טז";
+  else s += tens[Math.floor(r / 10)] + ones[r % 10];
+  return s;
+}
+const punct = s => s.length === 1 ? s + "׳" : s.slice(0, -1) + "״" + s.slice(-1);
+const hnum = n => punct(gem(n));
+const MHE = { Tishri: "תשרי", Heshvan: "חשון", Kislev: "כסלו", Tevet: "טבת", Shevat: "שבט", Adar: "אדר", "Adar I": "אדר א׳", "Adar II": "אדר ב׳", Nisan: "ניסן", Iyar: "אייר", Sivan: "סיון", Tamuz: "תמוז", Av: "אב", Elul: "אלול" };
+const MEN = { Tishri: "Tishrei", Heshvan: "Cheshvan", Kislev: "Kislev", Tevet: "Teves", Shevat: "Shevat", Adar: "Adar", "Adar I": "Adar I", "Adar II": "Adar II", Nisan: "Nissan", Iyar: "Iyar", Sivan: "Sivan", Tamuz: "Tammuz", Av: "Av", Elul: "Elul" };
+const HF = new Intl.DateTimeFormat("en-u-ca-hebrew", { day: "numeric", month: "long", year: "numeric" });
+const hcache = new Map();
+function heb(k) {
+  let v = hcache.get(k);
+  if (v) return v;
+  const o = {};
+  for (const p of HF.formatToParts(dateOf(k))) o[p.type] = p.value;
+  v = { d: parseInt(o.day, 10), m: o.month, y: parseInt(o.year || o.relatedYear, 10) };
+  hcache.set(k, v);
+  return v;
+}
+const heDate = k => { const h = heb(k); return `${hnum(h.d)} ${MHE[h.m] || h.m} ${hnum(h.y % 1000)}`; };
+const heYear = y => hnum(y % 1000);
+const enLong = k => dateOf(k).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const enShort = k => dateOf(k).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const enMD = k => dateOf(k).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const enTime = t => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+/* ---------- Daf Yomi (port of zichru/engine calendar.daf_for_date) ---------- */
+const MAS = [["Berachos","ברכות",64],["Shabbos","שבת",157],["Eruvin","עירובין",105],["Pesachim","פסחים",121],["Shekalim","שקלים",22],["Yoma","יומא",88],["Sukkah","סוכה",56],["Beitzah","ביצה",40],["Rosh Hashanah","ראש השנה",35],["Taanis","תענית",31],["Megillah","מגילה",32],["Moed Katan","מועד קטן",29],["Chagigah","חגיגה",27],["Yevamos","יבמות",122],["Kesubos","כתובות",112],["Nedarim","נדרים",91],["Nazir","נזיר",66],["Sotah","סוטה",49],["Gittin","גיטין",90],["Kiddushin","קידושין",82],["Bava Kamma","בבא קמא",119],["Bava Metzia","בבא מציעא",119],["Bava Basra","בבא בתרא",176],["Sanhedrin","סנהדרין",113],["Makkos","מכות",24],["Shevuos","שבועות",49],["Avodah Zarah","עבודה זרה",76],["Horayos","הוריות",14],["Zevachim","זבחים",120],["Menachos","מנחות",110],["Chullin","חולין",142],["Bechoros","בכורות",61],["Arachin","ערכין",34],["Temurah","תמורה",34],["Kerisos","כריתות",28],["Meilah","מעילה",37],["Niddah","נדה",73]];
+const MEILAH_PARTS = [[22,"Meilah","מעילה"],[25,"Kinnim","קינים"],[33,"Tamid","תמיד"],[37,"Middos","מדות"]];
+const CYCLE = MAS.reduce((s, m) => s + m[2] - 1, 0); // 2711
+const CYCLE_START = Date.UTC(2020, 0, 5);
+function daf(k) {
+  const d = dateOf(k);
+  let i = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - CYCLE_START) / 864e5);
+  i = ((i % CYCLE) + CYCLE) % CYCLE;
+  for (const [en, hb, last] of MAS) {
+    const n = last - 1;
+    if (i < n) {
+      const num = i + 2;
+      let E = en, H = hb;
+      if (en === "Meilah") for (const [upto, pe, ph] of MEILAH_PARTS) if (num <= upto) { E = pe; H = ph; break; }
+      return { en: E, he: H, daf: num, text: H + " " + gem(num), sub: E + " " + num };
+    }
+    i -= n;
+  }
+}
+
+/* ---------- Nach Yomi ---------- */
+const NACH_T = typeof NACH === "object" ? NACH : {};
+const NOTES_T = typeof NACH_NOTES === "object" ? NACH_NOTES : {};
+function nach(k) {
+  const h = heb(k);
+  let m = h.m;
+  if (m === "Adar I") return null;
+  if (m === "Adar II") m = "Adar";
+  const e = (NACH_T[m] || [])[h.d];
+  if (!e) return null;
+  const note = NOTES_T[m + "-" + h.d] || null;
+  if (!e.includes("|")) return { review: true, book: e, text: e, note, sefer: null };
+  const [book, from, to] = e.split("|");
+  let text;
+  if (from === "א" && to === "סוף") text = book + " (כולו)";
+  else if (to === "סוף") text = book + " " + from + " עד הסוף";
+  else text = book + " " + from + "–" + to;
+  return { review: false, book, text, note, sefer: book.replace(/ א־ב$/, " א") };
+}
+const items = k => nach(k) ? ["daf", "nach"] : ["daf"];
+
+/* ---------- saved state ---------- */
+const LS_DAYS = "limud:days", LS_START = "limud:start";
+const store = { days: {}, start: null };
+try { const v = JSON.parse(localStorage.getItem(LS_DAYS) || "{}"); if (v && typeof v === "object") for (const k in v) if (KEY_RE.test(k)) store.days[k] = clean(v[k]); } catch (e) {}
+try { const s = localStorage.getItem(LS_START); if (s && KEY_RE.test(s)) store.start = s; } catch (e) {}
+function clean(v) {
+  v = v || {};
+  return { daf: v.daf === true, nach: v.nach === true, dafAt: typeof v.dafAt === "number" ? v.dafAt : null, nachAt: typeof v.nachAt === "number" ? v.nachAt : null };
+}
+function saveLocal() {
+  try { localStorage.setItem(LS_DAYS, JSON.stringify(store.days)); if (store.start) localStorage.setItem(LS_START, store.start); else localStorage.removeItem(LS_START); } catch (e) {}
+}
+function firstChecked() {
+  let min = null;
+  for (const k in store.days) { const r = store.days[k]; if ((r.daf || r.nach) && (!min || k < min)) min = k; }
+  return min;
+}
+const startKey = () => store.start || firstChecked() || todayKey();
+
+/* status line */
+const statusEl = $("#status");
+function setStatus(s, text) {
+  statusEl.dataset.s = s;
+  statusEl.querySelector("span").textContent = text || ({ saved: "Saved", local: "Saved on this phone", wait: "Opening your saved learning", saving: "Saving" })[s] || "";
+}
+
+/* ---------- db (artifact storage) with localStorage as cache ---------- */
+let coll = null, synced = false, loadTimer = null;
+const inflight = {}, dirty = {};
+function goLocal(text) { coll = null; setStatus("local", text); }
+function connect() {
+  if (!(window.claude && typeof window.claude.use === "function")) { goLocal(); return; }
+  const giveUp = setTimeout(() => { if (!coll) goLocal(); }, 10000);
+  window.claude.use("db").then(async d => {
+    if (!d) { clearTimeout(giveUp); goLocal(); return; }
+    const u = await window.claude.use("user");
+    const uid = u ? await u.id() : null;
+    clearTimeout(giveUp);
+    if (!uid) { goLocal(); return; }
+    coll = d.collection("data/users/" + uid);
+    loadTimer = setTimeout(() => { if (!synced) setStatus("err", "Can't reach your saved learning yet"); }, 10000);
+    coll.onSnapshot(onSnap, err => {
+      clearTimeout(loadTimer);
+      goLocal();
+    });
+  }).catch(() => { clearTimeout(giveUp); goLocal(); });
+}
+function onSnap(snap) {
+  const days = {};
+  let start = null;
+  for (const doc of snap.docs) {
+    const v = doc.data();
+    if (!v) continue;
+    if (KEY_RE.test(doc.id)) days[doc.id] = clean(v);
+    else if (doc.id === "settings" && typeof v.start === "string" && KEY_RE.test(v.start)) start = v.start;
+  }
+  const upload = [];
+  if (!synced) {
+    // keep anything checked on this device that the saved copy doesn't have yet
+    for (const k in store.days) {
+      const r = store.days[k];
+      if (!days[k] && (r.daf || r.nach)) { days[k] = r; upload.push(k); }
+    }
+    if (!start && store.start) start = store.start;
+  }
+  const firstReal = !synced && !snap.metadata.fromCache;
+  store.days = days;
+  store.start = start;
+  saveLocal();
+  if (firstReal) {
+    synced = true;
+    clearTimeout(loadTimer);
+    setStatus("saved");
+    for (const k of upload) push(k);
+    if (store.start && !snap.docs.some(d => d.id === "settings")) pushSettings();
+  }
+  render();
+}
+function push(k) {
+  if (!coll) return;
+  if (inflight[k]) { dirty[k] = true; return; }
+  inflight[k] = true;
+  setStatus("saving");
+  const body = k === "settings" ? { start: store.start } : { ...clean(store.days[k]) };
+  coll.doc(k).set(body).then(() => {
+    if (coll) setStatus("saved");
+  }, err => {
+    const code = err && err.code;
+    if (code === "unavailable") { dirty[k] = true; setTimeout(() => push(k), 800 + Math.random() * 1200); }
+    else if (code === "quota_exceeded") setStatus("err", "Storage is full; saved on this device only");
+    else goLocal();
+  }).finally(() => {
+    inflight[k] = false;
+    if (dirty[k]) { dirty[k] = false; push(k); }
+  });
+}
+const pushSettings = () => push("settings");
+
+function toggle(k, item) {
+  const r = clean(store.days[k]);
+  r[item] = !r[item];
+  r[item + "At"] = r[item] ? Date.now() : null;
+  store.days[k] = r;
+  if (r[item]) justPressed = k + ":" + item;
+  saveLocal();
+  push(k);
+  render();
+}
+
+/* ---------- day state ---------- */
+function status(k) {
+  const r = store.days[k] || {};
+  const its = items(k);
+  const done = its.filter(i => r[i]).length;
+  return done === its.length ? "done" : done ? "partial" : "none";
+}
+function cellState(k, today, start) {
+  const s = status(k);
+  if (s === "done") return "done";
+  if (k > today) return s === "partial" ? "partial" : "upcoming";
+  if (k === today) return s === "partial" ? "partial" : "upcoming";
+  if (k < start) return s === "partial" ? "partial" : "before";
+  return s === "partial" ? "partial" : "missed";
+}
+function openDays() {
+  const today = todayKey(), out = [];
+  for (let k = addDays(today, -1), start = startKey(); k >= start; k = addDays(k, -1)) {
+    if (status(k) !== "done") out.push(k);
+    if (out.length > 2000) break;
+  }
+  return out;
+}
+function streak() {
+  const today = todayKey();
+  let k = status(today) === "done" ? today : addDays(today, -1), n = 0;
+  while (status(k) === "done") { n++; k = addDays(k, -1); }
+  return n;
+}
+
+/* Hebrew year as a list of date keys */
+const ycache = new Map();
+function yearDays(hy) {
+  if (ycache.has(hy)) return ycache.get(hy);
+  let k = keyOf(new Date(hy - 3761, 7, 25));
+  for (let i = 0; i < 60; i++) { const h = heb(k); if (h.y === hy && h.m === "Tishri" && h.d === 1) break; k = addDays(k, 1); }
+  const out = [];
+  while (heb(k).y === hy) { out.push(k); k = addDays(k, 1); }
+  ycache.set(hy, out);
+  return out;
+}
+
+/* ---------- rendering ---------- */
+let viewKey = todayKey();
+let yearShown = heb(todayKey()).y;
+let hfilter = "all";
+let hlimit = 60;
+let justPressed = null;
+let sheet = null;
+const route = () => { const r = (location.hash || "#today").slice(1); return ["today", "year", "history"].includes(r) ? r : "today"; };
+
+const SEAL = `<span class="seal" aria-hidden="true"><svg viewBox="0 0 60 60"><circle class="ring" cx="30" cy="30" r="27"/><circle class="ink" cx="30" cy="30" r="27"/><path class="tick" d="M18 31l8 8 16-18"/></svg></span>`;
+
+function limudButton(k, item) {
+  const r = store.days[k] || {};
+  const on = !!r[item];
+  const today = todayKey();
+  const at = r[item + "At"];
+  let kind, sub = "", text, note = "";
+  if (item === "daf") { const d = daf(k); kind = "Daf Yomi"; sub = d.sub; text = d.text; }
+  else {
+    const n = nach(k);
+    kind = n.review ? "Nach Yomi, review day" : "Nach Yomi";
+    text = n.text;
+    if (n.note) note = `<span class="note">${esc(n.note)}</span>`;
+  }
+  let when;
+  const late = on && at && at >= endOf(k);
+  const past = k < today && k >= startKey();
+  if (on) when = late ? `Learned later, on ${esc(enShort(keyOf(new Date(at))))}` : at ? `Learned at ${esc(enTime(at))}` : "Learned";
+  else if (k < today) when = past ? "Not checked off yet" : "Not checked off";
+  else if (k > today) when = "Coming up";
+  else when = "Tap when learned";
+  const cls = ["limud"];
+  if (justPressed === k + ":" + item) cls.push("just");
+  if (!on && past) cls.push("missed");
+  const label = `${kind}: ${text}. ${on ? "Learned. Tap to undo." : "Tap to check off."}`;
+  return `<button class="${cls.join(" ")}" data-act="toggle" data-key="${esc(k)}" data-item="${item}" aria-pressed="${on}" aria-label="${esc(label)}">
+    ${SEAL}
+    <span class="what"><span class="kind">${esc(kind)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</span>
+    ${he(text, "span", "he")}
+    <span class="when">${when}${note}</span>
+  </button>`;
+}
+function itemsBlock(k) {
+  const n = nach(k);
+  return `<div class="items">${limudButton(k, "daf")}${n ? limudButton(k, "nach") : `<div class="nolimud"><b>No Nach scheduled</b>The schedule has no Nach on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`}</div>`;
+}
+
+function renderToday() {
+  const today = todayKey(), start = startKey();
+  const k = viewKey;
+  const notToday = k !== today;
+  // week strip: Sunday to Shabbos of the shown day
+  const d = dateOf(k);
+  const sun = addDays(k, -d.getDay());
+  const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש״ק"];
+  let week = "";
+  for (let i = 0; i < 7; i++) {
+    const w = addDays(sun, i);
+    const st = cellState(w, today, start);
+    const cls = ["wd", st === "upcoming" || st === "before" ? "" : st, w === k ? "sel" : "", w === today ? "istoday" : ""].filter(Boolean).join(" ");
+    week += `<button class="${cls}" data-act="goto" data-key="${w}" aria-label="${esc(enLong(w))}${w === today ? ", today" : ""}: ${st === "done" ? "learned" : st === "partial" ? "partly learned" : st === "missed" ? "not checked off" : ""}"${w === k ? ' aria-current="date"' : ""}><small>${w === today ? "Today" : esc(dateOf(w).toLocaleDateString("en-US", { weekday: "short" }))}</small>${he(hnum(heb(w).d))}</button>`;
+  }
+  const open = openDays();
+  const s = streak();
+  const tally = `<div class="tally">
+    <p class="streak">${s ? `<b>${s} ${s === 1 ? "day" : "days"}</b> in a row, both learned` : "Check off today to start a streak"}</p>
+    ${open.length ? `<button class="catchup" data-act="catchup">Catch up on ${open.length} open ${open.length === 1 ? "day" : "days"}</button>` : `<p class="allclear">Nothing left open</p>`}
+  </div>`;
+  $("#v-today").innerHTML = `<div class="today-wrap">
+    <article class="leaf">
+      <div class="dayhead">
+        <button class="step" data-act="step" data-dir="-1" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="dates">${he(heDate(k), "h1", "hdate")}<p class="edate">${esc(enLong(k))}</p></div>
+        <button class="step" data-act="step" data-dir="1" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <p class="backtoday"${notToday ? "" : " hidden"}><button class="linkbtn" data-act="goto" data-key="${today}">Back to today</button></p>
+      ${itemsBlock(k)}
+    </article>
+    <div class="week" aria-label="This week">${week}</div>
+    ${tally}
+  </div>`;
+}
+
+function renderYear() {
+  const today = todayKey(), start = startKey();
+  const days = yearDays(yearShown);
+  let spine = "", done = 0, partial = 0, missed = 0, remaining = 0;
+  const byMonth = [];
+  for (const k of days) {
+    const st = cellState(k, today, start);
+    if (st === "done") done++;
+    else if (k >= today) remaining++;
+    else if (st === "partial") partial++;
+    else if (st === "missed") missed++;
+    spine += `<i class="${k === today && st !== "done" ? "today" : st}"></i>`;
+    const h = heb(k);
+    let m = byMonth[byMonth.length - 1];
+    if (!m || m.name !== h.m) byMonth.push(m = { name: h.m, keys: [] });
+    m.keys.push(k);
+  }
+  const pct = Math.round((done / days.length) * 100);
+  const first = days[0], last = days[days.length - 1];
+  const leap = days.length > 380;
+  let months = "";
+  for (const m of byMonth) {
+    let cells = "";
+    m.keys.forEach((k, i) => {
+      const st = cellState(k, today, start);
+      const cls = ["cell", st, k === today ? "today" : "", nach(k) ? "" : "nonach"].filter(Boolean).join(" ");
+      const style = i === 0 ? ` style="grid-column-start:${dateOf(k).getDay() + 1}"` : "";
+      const word = { done: "learned", partial: "partly learned", missed: "not checked off", upcoming: "coming up", before: "before tracking started" }[st];
+      cells += `<button class="${cls}"${style} data-act="day" data-key="${k}" aria-label="${esc(heb(k).d + " " + MEN[m.name] + ", " + enMD(k) + ": " + word)}">${he(gem(heb(k).d))}</button>`;
+    });
+    months += `<section class="month" dir="rtl"${m.keys.includes(today) ? ' id="thismonth"' : ""}><h2>${he(MHE[m.name] || m.name)}<span class="en">${esc(MEN[m.name] || m.name)}</span></h2>
+      <div class="wk" aria-hidden="true">${["א", "ב", "ג", "ד", "ה", "ו", "ש"].map(x => `<span>${x}</span>`).join("")}</div>
+      <div class="mgrid">${cells}</div></section>`;
+  }
+  const sw = (c, t) => `<span><i style="${c}"></i>${t}</span>`;
+  $("#v-year").innerHTML = `
+    <div class="yearhead">
+      <button class="step" data-act="year" data-dir="-1" aria-label="Previous year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      ${he("שנת " + heYear(yearShown), "h1")}
+      <button class="step" data-act="year" data-dir="1" aria-label="Next year"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <p class="ysub">${yearShown}${leap ? ", a leap year" : ""}: ${esc(enMD(first))} to ${esc(enMD(last))}</p>
+    <div class="spine" role="img" aria-label="${done} of ${days.length} days learned">${spine}</div>
+    <p class="ysum"><b>${done}</b> days learned, <b>${partial}</b> partly, <b>${missed}</b> missed, <b>${remaining}</b> still ahead. That is <b>${pct}%</b> of the year done.</p>
+    <div class="legend">${sw("background:var(--binding);border-color:var(--binding)", "Both learned")}${sw("background:var(--binding-soft);box-shadow:inset 0 0 0 2px var(--binding)", "Partly")}${sw("background:var(--missed-soft)", "Missed")}${sw("box-shadow:inset 0 0 0 2px var(--ink)", "Today")}${sw("background:transparent", "Ahead or before you started")}<span><i style="border:0;width:6px;height:6px;border-radius:50%;background:var(--ink-2)"></i>No Nach that day</span></div>
+    <div class="months">${months}</div>`;
+}
+
+function renderHistory() {
+  const today = todayKey(), start = startKey();
+  const fc = firstChecked();
+  let from = start < (fc || start) ? start : (fc || start);
+  const rows = [];
+  for (let k = today; k >= from && rows.length < hlimit + 1; k = addDays(k, -1)) {
+    const r = store.days[k] || {};
+    const its = items(k);
+    if (hfilter === "missed") { if (k < today && k >= start && status(k) !== "done") rows.push(k); }
+    else if (hfilter === "daf") { if (r.daf) rows.push(k); }
+    else if (hfilter === "nach") { if (r.nach && its.includes("nach")) rows.push(k); }
+    else if (r.daf || r.nach) rows.push(k);
+  }
+  const more = rows.length > hlimit;
+  if (more) rows.pop();
+  let list = "", lastMonth = "";
+  for (const k of rows) {
+    const h = heb(k), r = store.days[k] || {};
+    const mk = h.m + h.y;
+    if (mk !== lastMonth) { list += he(`${MHE[h.m] || h.m} ${heYear(h.y)}`, "h2", "hmonth"); lastMonth = mk; }
+    let lis = "";
+    for (const it of items(k)) {
+      if (hfilter === "daf" && it !== "daf") continue;
+      if (hfilter === "nach" && it !== "nach") continue;
+      if (hfilter === "all" && !r[it]) continue;
+      if (hfilter === "missed" && r[it]) continue;
+      const text = it === "daf" ? daf(k).text : nach(k).text;
+      const at = r[it + "At"];
+      const late = r[it] && at && at >= endOf(k);
+      lis += `<li class="${r[it] ? "" : "notdone"}"><span class="k">${it === "daf" ? "Daf" : nach(k).review ? "Nach review" : "Nach"}</span>${he(text)}${late ? `<span class="late">Made up on ${esc(enShort(keyOf(new Date(at))))}</span>` : ""}</li>`;
+    }
+    list += `<div class="hrow"><div class="hd">${he(hnum(h.d))}<small>${esc(enShort(k))}</small></div><div><ul>${lis}</ul>${hfilter === "missed" ? `<button class="fix" data-act="day" data-key="${k}">Check off</button>` : ""}</div></div>`;
+  }
+  if (!rows.length) {
+    list = hfilter === "missed"
+      ? `<div class="empty"><b>Nothing missed</b>Every day since ${esc(enMD(start))} is checked off.</div>`
+      : `<div class="empty"><b>Nothing checked off yet</b>Learned limudim show up here. Start on the Today page.</div>`;
+  }
+  if (more) list += `<p class="more"><button class="btn" data-act="more">Show older days</button></p>`;
+
+  // Nach by sefer for the current Hebrew year
+  const hy = heb(today).y;
+  const books = new Map();
+  for (const k of yearDays(hy)) {
+    const n = nach(k);
+    if (!n || n.review) continue;
+    if (!books.has(n.sefer)) books.set(n.sefer, []);
+    books.get(n.sefer).push(k);
+  }
+  let shelf = "";
+  for (const [b, ks] of books) {
+    const got = ks.filter(k => (store.days[k] || {}).nach).length;
+    const ticks = ks.map(k => { const on = (store.days[k] || {}).nach; return `<i class="${on ? "done" : k < today && k >= start ? "missed" : ""}"></i>`; }).join("");
+    shelf += `<div class="sefer${got === ks.length ? " complete" : ""}"><div class="row">${he(b)}<span class="n">${got === ks.length ? "Finished" : `${got} of ${ks.length} days`}</span></div><div class="ticks" aria-hidden="true">${ticks}</div></div>`;
+  }
+  const wide = matchMedia("(min-width: 900px)").matches;
+  const prevOpen = $("#v-history details.shelf");
+  const isOpen = prevOpen ? prevOpen.open : wide;
+  const F = [["all", "All"], ["daf", "Daf"], ["nach", "Nach"], ["missed", "Missed"]];
+  $("#v-history").innerHTML = `
+    <div class="histhead"><h1>Learned so far</h1>
+      <div class="filters" role="group" aria-label="Show">${F.map(([f, t]) => `<button data-act="filter" data-f="${f}" aria-pressed="${hfilter === f}">${t}</button>`).join("")}</div>
+    </div>
+    <div class="histgrid">
+      <div class="hlist">${list}</div>
+      <details class="shelf"${isOpen ? " open" : ""}><summary>Nach by sefer</summary><p class="yr">This year, ${he(heYear(hy))}, new perakim only</p>${shelf}</details>
+    </div>`;
+}
+
+function renderSheet() {
+  if (!sheet) return;
+  const T = $("#sheet-title"), B = $("#sheet-body");
+  if (sheet.type === "day") {
+    const k = sheet.key;
+    T.innerHTML = he(heDate(k));
+    B.innerHTML = `<p class="sheet-sub">${esc(enLong(k))}</p>${itemsBlock(k)}<div class="actions"><button class="btn" data-act="opentoday" data-key="${k}">Open on the Today page</button></div>`;
+  } else if (sheet.type === "catchup") {
+    const open = openDays();
+    T.textContent = open.length ? `${open.length} open ${open.length === 1 ? "day" : "days"}` : "All caught up";
+    let lis = "";
+    for (const k of open.slice(0, 120)) {
+      const r = store.days[k] || {};
+      const chips = items(k).map(it => {
+        const text = it === "daf" ? daf(k).text : nach(k).text;
+        return `<button class="chip" data-act="toggle" data-key="${k}" data-item="${it}" aria-pressed="${!!r[it]}" aria-label="${esc((it === "daf" ? "Daf " : "Nach ") + text + (r[it] ? ", learned" : ", not learned"))}"><span class="box"></span><small>${it === "daf" ? "Daf" : "Nach"}</small>${he(text)}</button>`;
+      }).join("");
+      lis += `<li><div class="od">${he(heDate(k))}<small>${esc(enShort(k))}</small></div><div class="chips">${chips}</div></li>`;
+    }
+    B.innerHTML = open.length
+      ? `<p class="sheet-sub">Tap what you learned. It is saved as made up today.</p><ul class="openlist">${lis}</ul>`
+      : `<p class="sheet-sub">Every day since ${esc(enMD(startKey()))} is checked off.</p>`;
+  } else if (sheet.type === "settings") {
+    T.textContent = "Settings";
+    const fc = firstChecked();
+    B.innerHTML = `<div class="field"><label for="startdate">Tracking started on</label>
+      <input type="date" id="startdate" value="${esc(startKey())}" max="${esc(todayKey())}">
+      <p class="help">Days before this are not counted as missed. ${store.start ? "You set this date." : fc ? "Right now it is the first day you checked off." : "Right now it is today."}</p></div>
+      <div class="actions"><button class="btn primary" data-act="savestart">Save date</button>${store.start ? `<button class="btn" data-act="resetstart">Use my first check-off</button>` : ""}</div>
+      <p class="fine">${coll ? "Your check-offs are saved to your account, so they show on your phone and computer." : "Your check-offs are saved on this phone. Make a backup now and then, so a new phone can get them back."}</p>
+      <div class="field" style="margin-top:18px"><label>Backup</label>
+      <div class="actions"><button class="btn" data-act="backup">Save a backup file</button><button class="btn" data-act="copybackup">Copy backup</button></div>
+      <label for="restoretext" style="margin-top:14px">Restore from a backup</label>
+      <textarea id="restoretext" rows="3" placeholder="Paste a backup here, or pick the file below" style="width:100%;font-family:inherit;font-size:16px;line-height:1.4;padding:10px;border-radius:10px;border:1px solid var(--ink-3);background:transparent;color:inherit"></textarea>
+      <input type="file" id="restorefile" accept=".json,application/json,text/plain" style="margin-top:8px;font-size:16px">
+      <div class="actions"><button class="btn" data-act="restore">Restore</button></div>
+      <p class="help" id="bkmsg" role="status"></p></div>`;
+  }
+}
+
+function render() {
+  const r = route();
+  for (const v of ["today", "year", "history"]) $("#v-" + v).classList.toggle("on", v === r);
+  document.querySelectorAll("nav.tabs a").forEach(a => {
+    if (a.dataset.route === r) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  if (r === "today") renderToday();
+  else if (r === "year") renderYear();
+  else renderHistory();
+  renderSheet();
+  justPressed = null;
+}
+
+/* ---------- sheet open/close ---------- */
+const dlg = $("#sheet");
+function openSheet(s) {
+  sheet = s;
+  renderSheet();
+  if (!dlg.open) dlg.showModal();
+}
+dlg.addEventListener("close", () => { sheet = null; });
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+
+/* ---------- actions ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const a = b.dataset.act, k = b.dataset.key;
+  if (k && !KEY_RE.test(k)) return;
+  switch (a) {
+    case "toggle": toggle(k, b.dataset.item === "nach" ? "nach" : "daf"); break;
+    case "step": viewKey = addDays(viewKey, +b.dataset.dir); render(); break;
+    case "goto": viewKey = k; render(); break;
+    case "catchup": openSheet({ type: "catchup" }); break;
+    case "day": openSheet({ type: "day", key: k }); break;
+    case "opentoday": viewKey = k; dlg.close(); location.hash = "#today"; render(); break;
+    case "year": yearShown += +b.dataset.dir; render(); break;
+    case "filter": hfilter = b.dataset.f; hlimit = 60; render(); break;
+    case "more": hlimit += 120; render(); break;
+    case "settings": openSheet({ type: "settings" }); break;
+    case "close": dlg.close(); break;
+    case "savestart": {
+      const v = $("#startdate").value;
+      if (KEY_RE.test(v) && v <= todayKey()) { store.start = v; saveLocal(); pushSettings(); dlg.close(); render(); }
+      break;
+    }
+    case "backup": case "copybackup": {
+      const txt = JSON.stringify({ app: "limud", v: 1, saved: Date.now(), start: store.start, days: store.days });
+      const msg = $("#bkmsg");
+      if (a === "copybackup") {
+        navigator.clipboard.writeText(txt).then(() => { msg.textContent = "Copied. Paste it into a note or email to yourself."; }, () => { msg.textContent = "Couldn't copy here. Use Save a backup file."; });
+      } else {
+        const url = URL.createObjectURL(new Blob([txt], { type: "application/json" }));
+        const link = document.createElement("a"); link.href = url; link.download = "limud-backup-" + todayKey() + ".json";
+        document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+        msg.textContent = "Backup file saved.";
+      }
+      break;
+    }
+    case "restore": {
+      const msg = $("#bkmsg");
+      const apply = txt => {
+        let d; try { d = JSON.parse(txt); } catch (err) { msg.textContent = "That isn't a Limud backup."; return; }
+        if (!d || d.app !== "limud" || typeof d.days !== "object") { msg.textContent = "That isn't a Limud backup."; return; }
+        let n = 0;
+        for (const key in d.days) if (KEY_RE.test(key)) { const r = clean(d.days[key]), cur = clean(store.days[key]);
+          store.days[key] = { daf: r.daf || cur.daf, nach: r.nach || cur.nach, dafAt: cur.dafAt || r.dafAt, nachAt: cur.nachAt || r.nachAt }; n++; if (coll) push(key); }
+        if (!store.start && typeof d.start === "string" && KEY_RE.test(d.start)) { store.start = d.start; if (coll) pushSettings(); }
+        saveLocal(); render(); const m2 = $("#bkmsg"); if (m2) m2.textContent = "Restored " + n + " days.";
+      };
+      const f = $("#restorefile").files[0];
+      if (f) f.text().then(apply); else if ($("#restoretext").value.trim()) apply($("#restoretext").value.trim());
+      else msg.textContent = "Paste a backup or pick a file first.";
+      break;
+    }
+    case "resetstart": store.start = null; saveLocal(); if (coll) push("settings"); dlg.close(); render(); break;
+  }
+});
+document.addEventListener("keydown", e => {
+  if (route() !== "today" || dlg.open || e.target.closest("input")) return;
+  if (e.key === "ArrowLeft") { viewKey = addDays(viewKey, -1); render(); }
+  if (e.key === "ArrowRight") { viewKey = addDays(viewKey, 1); render(); }
+});
+let lastRoute = route();
+window.addEventListener("hashchange", () => {
+  const r = route();
+  if (r === "year" && lastRoute !== "year") yearShown = heb(todayKey()).y;
+  lastRoute = r;
+  render();
+  if (r === "year") { const m = $("#thismonth"); if (m && matchMedia("(max-width: 599px)").matches) m.scrollIntoView({ block: "start" }); }
+  else window.scrollTo(0, 0);
+});
+// a new day while the page stays open
+let shownToday = todayKey();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && todayKey() !== shownToday) {
+    if (viewKey === shownToday) viewKey = todayKey();
+    shownToday = todayKey();
+    render();
+  }
+});
+
+render();
+if (route() === "year") { const m = $("#thismonth"); if (m && matchMedia("(max-width: 599px)").matches) m.scrollIntoView({ block: "start" }); }
+connect();
+}
+</script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude/.test(location.hostname)) { navigator.serviceWorker.register("sw.js").catch(() => {}); }</script>
+</body>
+</html>
