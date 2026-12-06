@@ -19,3 +19,5 @@ const NACH = {
 };
 // Sivan 20 is blank on the sheet; filled as תהילים לז-מא (the next day's chazara shows לז-מא). To be confirmed.
 const NACH_NOTES = { "Sivan-20": "Blank on the sheet — filled in from the chazara column. Please confirm." };
+// Load the automatic backup + reminders helper (sync.js) on the phone app, not inside Claude.
+if (typeof document !== "undefined" && !/claude/.test(location.hostname)) { const s = document.createElement("script"); s.src = "sync.js"; document.head.appendChild(s); }
