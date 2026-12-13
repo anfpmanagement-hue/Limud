@@ -146,6 +146,7 @@ main{ max-width: 1120px; margin: 0 auto; padding: 8px 18px 24px; }
   margin: 4px 0 2px; overflow-wrap: anywhere;
 }
 .limud .when{ grid-area: when; color: var(--ink-2); font-size: .92rem; }
+.limud .detail{ display: block; color: var(--ink); font-size: 1.15rem; margin-top: 2px; text-align: right; }
 .limud .note{ display: block; color: var(--gilt); font-size: .9rem; margin-top: 2px; }
 .seal{ grid-area: seal; width: 60px; height: 60px; align-self: center; }
 .seal svg{ width: 60px; height: 60px; display: block; overflow: visible; }
@@ -240,8 +241,8 @@ main{ max-width: 1120px; margin: 0 auto; padding: 8px 18px 24px; }
 /* ---------- History ---------- */
 .histhead{ display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .histhead h1{ font: 700 1.7rem/1.2 var(--ui); }
-.filters{ display: flex; gap: 4px; background: var(--leaf); border: 1px solid var(--rule); border-radius: 24px; padding: 3px; }
-.filters button{ min-height: 40px; min-width: 44px; padding: 0 14px; border-radius: 20px; font-weight: 600; color: var(--ink-2); }
+.filters{ display: flex; flex-wrap: wrap; gap: 4px; background: var(--leaf); border: 1px solid var(--rule); border-radius: 24px; padding: 3px; }
+.filters button{ flex: 0 0 auto; min-height: 40px; min-width: 44px; padding: 0 14px; border-radius: 20px; font-weight: 600; color: var(--ink-2); }
 .filters button[aria-pressed=true]{ background: var(--binding); color: var(--on-binding); }
 .filters button[data-f=missed][aria-pressed=true]{ background: var(--missed); }
 .histgrid{ display: grid; grid-template-columns: 1fr; gap: 26px; margin-top: 16px; }
@@ -370,6 +371,7 @@ dialog.sheet::backdrop{ background: rgb(10 20 15 / .45); }
 </dialog>
 
 <script src="nach-schedule.js"></script>
+<script src="chumash.js"></script>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -459,7 +461,41 @@ function nach(k) {
   else text = book + " " + from + "–" + to;
   return { review: false, book, text, note, sefer: book.replace(/ א־ב$/, " א") };
 }
-const items = k => nach(k) ? ["daf", "nach"] : ["daf"];
+
+/* ---------- Chumash with Rashi: one aliyah a day, Sunday = Rishon ... Shabbos = Shevi'i ---------- */
+const CHUMASH_T = typeof CHUMASH === "object" ? CHUMASH : {};
+const ALIYOS = [["Rishon", "ראשון"], ["Sheni", "שני"], ["Shlishi", "שלישי"], ["Revi'i", "רביעי"], ["Chamishi", "חמישי"], ["Shishi", "שישי"], ["Shevi'i", "שביעי"]];
+function chumash(k) {
+  const dow = dateOf(k).getDay();
+  let sh = addDays(k, 6 - dow);
+  for (let i = 0; i < 4 && !CHUMASH_T[sh]; i++) sh = addDays(sh, 7); // Shabbos that is Yom Tov: learn the next parsha
+  const w = CHUMASH_T[sh];
+  if (!w) return null;
+  const [parsha, book] = w;
+  const [[c1, v1], [c2, v2]] = w[2 + dow].split("-").map(x => x.split(":").map(Number));
+  const range = c1 === c2 ? `${gem(c1)}, ${gem(v1)}–${gem(v2)}` : `${gem(c1)}, ${gem(v1)} – ${gem(c2)}, ${gem(v2)}`;
+  return { text: parsha + " · " + ALIYOS[dow][1], sub: ALIYOS[dow][0], detail: book + " " + range, line: parsha + " " + ALIYOS[dow][1] + " (" + range + ")" };
+}
+
+/* ---------- Tehillim Yomi: the whole Tehillim every Hebrew month ---------- */
+const TEHILLIM = ["", "א–ט", "י–יז", "יח–כב", "כג–כח", "כט–לד", "לה–לח", "לט–מג", "מד–מח", "מט–נד", "נה–נט", "ס–סה", "סו–סח", "סט–עא", "עב–עו", "עז–עח", "עט–פב", "פג–פז", "פח–פט", "צ–צו", "צז–קג", "קד–קה", "קו–קז", "קח–קיב", "קיג–קיח", "קיט, א–צו", "קיט, צז–קעו", "קכ–קלד", "קלה–קלט", "קמ–קמד", "קמה–קנ"];
+function tehillim(k) {
+  const d = heb(k).d;
+  const short = d === 29 && heb(addDays(k, 1)).d === 1; // 29-day month: finish the sefer today
+  const t = short ? "קמ–קנ" : TEHILLIM[d];
+  return { text: "תהילים " + t, sub: "Day " + d + " of the month" + (short ? ", with day 30" : ""), line: "תהילים " + t };
+}
+
+/* ---------- all programs, in the order they show ---------- */
+const PROGS = [
+  { id: "daf", short: "Daf", kind: () => "Daf Yomi", get: k => { const d = daf(k); return { text: d.text, sub: d.sub, line: d.text }; } },
+  { id: "nach", short: "Nach", kind: n => n.review ? "Nach Yomi, review day" : "Nach Yomi", get: k => { const n = nach(k); return n && { ...n, line: n.text }; } },
+  { id: "chumash", short: "Chumash", kind: () => "Chumash with Rashi", get: chumash },
+  { id: "tehillim", short: "Tehillim", kind: () => "Tehillim Yomi", get: tehillim },
+];
+const PROG = Object.fromEntries(PROGS.map(p => [p.id, p]));
+const items = k => PROGS.filter(p => p.get(k)).map(p => p.id);
+const infoOf = (k, id) => PROG[id].get(k);
 
 /* ---------- saved state ---------- */
 const LS_DAYS = "limud:days", LS_START = "limud:start";
@@ -468,14 +504,16 @@ try { const v = JSON.parse(localStorage.getItem(LS_DAYS) || "{}"); if (v && type
 try { const s = localStorage.getItem(LS_START); if (s && KEY_RE.test(s)) store.start = s; } catch (e) {}
 function clean(v) {
   v = v || {};
-  return { daf: v.daf === true, nach: v.nach === true, dafAt: typeof v.dafAt === "number" ? v.dafAt : null, nachAt: typeof v.nachAt === "number" ? v.nachAt : null };
+  const o = {};
+  for (const p of PROGS) { o[p.id] = v[p.id] === true; o[p.id + "At"] = typeof v[p.id + "At"] === "number" ? v[p.id + "At"] : null; }
+  return o;
 }
 function saveLocal() {
   try { localStorage.setItem(LS_DAYS, JSON.stringify(store.days)); if (store.start) localStorage.setItem(LS_START, store.start); else localStorage.removeItem(LS_START); } catch (e) {}
 }
 function firstChecked() {
   let min = null;
-  for (const k in store.days) { const r = store.days[k]; if ((r.daf || r.nach) && (!min || k < min)) min = k; }
+  for (const k in store.days) { const r = store.days[k]; if (PROGS.some(p => r[p.id]) && (!min || k < min)) min = k; }
   return min;
 }
 const startKey = () => store.start || firstChecked() || todayKey();
@@ -522,7 +560,7 @@ function onSnap(snap) {
     // keep anything checked on this device that the saved copy doesn't have yet
     for (const k in store.days) {
       const r = store.days[k];
-      if (!days[k] && (r.daf || r.nach)) { days[k] = r; upload.push(k); }
+      if (!days[k] && PROGS.some(p => r[p.id])) { days[k] = r; upload.push(k); }
     }
     if (!start && store.start) start = store.start;
   }
@@ -628,14 +666,11 @@ function limudButton(k, item) {
   const on = !!r[item];
   const today = todayKey();
   const at = r[item + "At"];
-  let kind, sub = "", text, note = "";
-  if (item === "daf") { const d = daf(k); kind = "Daf Yomi"; sub = d.sub; text = d.text; }
-  else {
-    const n = nach(k);
-    kind = n.review ? "Nach Yomi, review day" : "Nach Yomi";
-    text = n.text;
-    if (n.note) note = `<span class="note">${esc(n.note)}</span>`;
-  }
+  const info = infoOf(k, item);
+  const kind = PROG[item].kind(info), sub = info.sub || "", text = info.text;
+  let note = "";
+  if (info.detail) note += `<span class="detail">${he(info.detail)}</span>`;
+  if (info.note) note += `<span class="note">${esc(info.note)}</span>`;
   let when;
   const late = on && at && at >= endOf(k);
   const past = k < today && k >= startKey();
@@ -656,7 +691,12 @@ function limudButton(k, item) {
 }
 function itemsBlock(k) {
   const n = nach(k);
-  return `<div class="items">${limudButton(k, "daf")}${n ? limudButton(k, "nach") : `<div class="nolimud"><b>No Nach scheduled</b>The schedule has no Nach on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`}</div>`;
+  let out = "";
+  for (const p of PROGS) {
+    if (p.get(k)) out += limudButton(k, p.id);
+    else if (p.id === "nach") out += `<div class="nolimud"><b>No Nach scheduled</b>The schedule has no Nach on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`;
+  }
+  return `<div class="items">${out}</div>`;
 }
 
 function renderToday() {
@@ -677,7 +717,7 @@ function renderToday() {
   const open = openDays();
   const s = streak();
   const tally = `<div class="tally">
-    <p class="streak">${s ? `<b>${s} ${s === 1 ? "day" : "days"}</b> in a row, both learned` : "Check off today to start a streak"}</p>
+    <p class="streak">${s ? `<b>${s} ${s === 1 ? "day" : "days"}</b> in a row, all learned` : "Check off today to start a streak"}</p>
     ${open.length ? `<button class="catchup" data-act="catchup">Catch up on ${open.length} open ${open.length === 1 ? "day" : "days"}</button>` : `<p class="allclear">Nothing left open</p>`}
   </div>`;
   $("#v-today").innerHTML = `<div class="today-wrap">
@@ -739,7 +779,7 @@ function renderYear() {
     <p class="ysub">${yearShown}${leap ? ", a leap year" : ""}: ${esc(enMD(first))} to ${esc(enMD(last))}</p>
     <div class="spine" role="img" aria-label="${done} of ${days.length} days learned">${spine}</div>
     <p class="ysum"><b>${done}</b> days learned, <b>${partial}</b> partly, <b>${missed}</b> missed, <b>${remaining}</b> still ahead. That is <b>${pct}%</b> of the year done.</p>
-    <div class="legend">${sw("background:var(--binding);border-color:var(--binding)", "Both learned")}${sw("background:var(--binding-soft);box-shadow:inset 0 0 0 2px var(--binding)", "Partly")}${sw("background:var(--missed-soft)", "Missed")}${sw("box-shadow:inset 0 0 0 2px var(--ink)", "Today")}${sw("background:transparent", "Ahead or before you started")}<span><i style="border:0;width:6px;height:6px;border-radius:50%;background:var(--ink-2)"></i>No Nach that day</span></div>
+    <div class="legend">${sw("background:var(--binding);border-color:var(--binding)", "All learned")}${sw("background:var(--binding-soft);box-shadow:inset 0 0 0 2px var(--binding)", "Partly")}${sw("background:var(--missed-soft)", "Missed")}${sw("box-shadow:inset 0 0 0 2px var(--ink)", "Today")}${sw("background:transparent", "Ahead or before you started")}<span><i style="border:0;width:6px;height:6px;border-radius:50%;background:var(--ink-2)"></i>No Nach that day</span></div>
     <div class="months">${months}</div>`;
 }
 
@@ -753,7 +793,7 @@ function renderHistory() {
     const r = store.days[k] || {};
     const its = items(k);
     if (hfilter === "missed") { if (k < today && k >= start && status(k) !== "done") rows.push(k); }
-    else if (hfilter === "nach") { if (its.includes("nach")) rows.push(k); }
+    else if (hfilter !== "all") { if (its.includes(hfilter)) rows.push(k); }
     else rows.push(k);
   }
   const more = rows.length > hlimit;
@@ -765,14 +805,13 @@ function renderHistory() {
     if (mk !== lastMonth) { list += he(`${MHE[h.m] || h.m} ${heYear(h.y)}`, "h2", "hmonth"); lastMonth = mk; }
     let lis = "";
     for (const it of items(k)) {
-      if (hfilter === "daf" && it !== "daf") continue;
-      if (hfilter === "nach" && it !== "nach") continue;
+      if (hfilter !== "all" && hfilter !== "missed" && it !== hfilter) continue;
       if (hfilter === "missed" && r[it]) continue;
-      const text = it === "daf" ? daf(k).text : nach(k).text;
+      const inf = infoOf(k, it), text = inf.line;
       const at = r[it + "At"];
       const late = r[it] && at && at >= endOf(k);
       const cls = r[it] ? "" : (k < today && k >= start ? "notdone" : "notyet");
-      lis += `<li class="${cls}"><span class="k">${it === "daf" ? "Daf" : nach(k).review ? "Nach review" : "Nach"}${r[it] ? ` <span class="ok" aria-label="learned">✓</span>` : ""}</span>${he(text)}${late ? `<span class="late">Made up on ${esc(enShort(keyOf(new Date(at))))}</span>` : ""}</li>`;
+      lis += `<li class="${cls}"><span class="k">${it === "nach" && inf.review ? "Nach review" : PROG[it].short}${r[it] ? ` <span class="ok" aria-label="learned">✓</span>` : ""}</span>${he(text)}${late ? `<span class="late">Made up on ${esc(enShort(keyOf(new Date(at))))}</span>` : ""}</li>`;
     }
     list += `<div class="hrow"><div class="hd">${he(hnum(h.d))}<small>${esc(enShort(k))}</small></div><div><ul>${lis}</ul>${hfilter === "missed" ? `<button class="fix" data-act="day" data-key="${k}">Check off</button>` : ""}</div></div>`;
   }
@@ -801,7 +840,7 @@ function renderHistory() {
   const wide = matchMedia("(min-width: 900px)").matches;
   const prevOpen = $("#v-history details.shelf");
   const isOpen = prevOpen ? prevOpen.open : wide;
-  const F = [["all", "All"], ["daf", "Daf"], ["nach", "Nach"], ["missed", "Missed"]];
+  const F = [["all", "All"], ...PROGS.map(p => [p.id, p.short]), ["missed", "Missed"]];
   $("#v-history").innerHTML = `
     <div class="histhead"><h1>${hfilter === "missed" ? "Missed days" : "All limudim"}</h1>
       <div class="filters" role="group" aria-label="Show">${F.map(([f, t]) => `<button data-act="filter" data-f="${f}" aria-pressed="${hfilter === f}">${t}</button>`).join("")}</div>
@@ -826,8 +865,8 @@ function renderSheet() {
     for (const k of open.slice(0, 120)) {
       const r = store.days[k] || {};
       const chips = items(k).map(it => {
-        const text = it === "daf" ? daf(k).text : nach(k).text;
-        return `<button class="chip" data-act="toggle" data-key="${k}" data-item="${it}" aria-pressed="${!!r[it]}" aria-label="${esc((it === "daf" ? "Daf " : "Nach ") + text + (r[it] ? ", learned" : ", not learned"))}"><span class="box"></span><small>${it === "daf" ? "Daf" : "Nach"}</small>${he(text)}</button>`;
+        const text = infoOf(k, it).line;
+        return `<button class="chip" data-act="toggle" data-key="${k}" data-item="${it}" aria-pressed="${!!r[it]}" aria-label="${esc(PROG[it].short + " " + text + (r[it] ? ", learned" : ", not learned"))}"><span class="box"></span><small>${PROG[it].short}</small>${he(text)}</button>`;
       }).join("");
       lis += `<li><div class="od">${he(heDate(k))}<small>${esc(enShort(k))}</small></div><div class="chips">${chips}</div></li>`;
     }
@@ -882,7 +921,7 @@ document.addEventListener("click", e => {
   const a = b.dataset.act, k = b.dataset.key;
   if (k && !KEY_RE.test(k)) return;
   switch (a) {
-    case "toggle": toggle(k, b.dataset.item === "nach" ? "nach" : "daf"); break;
+    case "toggle": if (PROG[b.dataset.item]) toggle(k, b.dataset.item); break;
     case "step": viewKey = addDays(viewKey, +b.dataset.dir); render(); break;
     case "goto": viewKey = k; render(); break;
     case "catchup": openSheet({ type: "catchup" }); break;
@@ -918,7 +957,8 @@ document.addEventListener("click", e => {
         if (!d || d.app !== "limud" || typeof d.days !== "object") { msg.textContent = "That isn't a Limud backup."; return; }
         let n = 0;
         for (const key in d.days) if (KEY_RE.test(key)) { const r = clean(d.days[key]), cur = clean(store.days[key]);
-          store.days[key] = { daf: r.daf || cur.daf, nach: r.nach || cur.nach, dafAt: cur.dafAt || r.dafAt, nachAt: cur.nachAt || r.nachAt }; n++; if (coll) push(key); }
+          const m = {}; for (const p of PROGS) { m[p.id] = r[p.id] || cur[p.id]; m[p.id + "At"] = cur[p.id + "At"] || r[p.id + "At"]; }
+          store.days[key] = m; n++; if (coll) push(key); }
         if (!store.start && typeof d.start === "string" && KEY_RE.test(d.start)) { store.start = d.start; if (coll) pushSettings(); }
         saveLocal(); render(); const m2 = $("#bkmsg"); if (m2) m2.textContent = "Restored " + n + " days.";
       };
