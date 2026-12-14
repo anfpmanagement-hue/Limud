@@ -372,6 +372,7 @@ dialog.sheet::backdrop{ background: rgb(10 20 15 / .45); }
 
 <script src="nach-schedule.js"></script>
 <script src="chumash.js"></script>
+<script src="shulchan-aruch.js"></script>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -486,11 +487,28 @@ function tehillim(k) {
   return { text: "תהילים " + t, sub: "Day " + d + " of the month" + (short ? ", with day 30" : ""), line: "תהילים " + t };
 }
 
+/* ---------- Shulchan Aruch Yomi (Zichru / Satmar luach, this year only): Sunday to Thursday ---------- */
+const SA_T = typeof SHULCHAN_ARUCH === "object" ? SHULCHAN_ARUCH : {};
+function saDay(k) {
+  const dow = dateOf(k).getDay();
+  if (dow > 4) return null;
+  const w = SA_T[addDays(k, -dow)];
+  return w ? w[1 + dow] : null;
+}
+const saOff = k => { const e = saDay(k); return typeof e === "string" ? e : null; };
+function shulchanAruch(k) {
+  const e = saDay(k);
+  if (!Array.isArray(e)) return null;
+  const [siman, seif, mb] = e;
+  return { text: "סימן " + siman + " סעיף " + seif, sub: "Hilchos Shabbos", detail: mb ? "משנה ברורה " + mb : "", line: "סי׳ " + siman + " ס׳ " + seif + (mb ? ", מ״ב " + mb : "") };
+}
+
 /* ---------- all programs, in the order they show ---------- */
 const PROGS = [
   { id: "daf", short: "Daf", kind: () => "Daf Yomi", get: k => { const d = daf(k); return { text: d.text, sub: d.sub, line: d.text }; } },
   { id: "nach", short: "Nach", kind: n => n.review ? "Nach Yomi, review day" : "Nach Yomi", get: k => { const n = nach(k); return n && { ...n, line: n.text }; } },
   { id: "chumash", short: "Chumash", kind: () => "Chumash with Rashi", get: chumash },
+  { id: "sa", short: "Shulchan Aruch", kind: () => "Shulchan Aruch Yomi", get: shulchanAruch },
   { id: "tehillim", short: "Tehillim", kind: () => "Tehillim Yomi", get: tehillim },
 ];
 const PROG = Object.fromEntries(PROGS.map(p => [p.id, p]));
@@ -695,6 +713,7 @@ function itemsBlock(k) {
   for (const p of PROGS) {
     if (p.get(k)) out += limudButton(k, p.id);
     else if (p.id === "nach") out += `<div class="nolimud"><b>No Nach scheduled</b>The schedule has no Nach on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`;
+    else if (p.id === "sa" && saOff(k)) out += `<div class="nolimud"><b>No Shulchan Aruch today</b>The luach has a break: ${he(saOff(k))}.</div>`;
   }
   return `<div class="items">${out}</div>`;
 }
