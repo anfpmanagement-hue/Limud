@@ -28,6 +28,7 @@ function doPost(e) {
     var data = JSON.parse(e.postData.contents);
     if (data.app !== "limud" || !data.days) return ContentService.createTextOutput("ignored");
     var sh = setup_();
+    if (data.calendar) writeCalendar_(data.calendar);
     var last = sh.getLastRow();
     var keys = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
     var rowOf = {};
@@ -57,6 +58,26 @@ function doPost(e) {
   }
 }
 
+// "Calendar" tab: every day ahead with what to learn in each program (from the schedules in the app).
+function writeCalendar_(cal) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var c = ss.getSheetByName("Calendar") || ss.insertSheet("Calendar", 1);
+  var head = ["Date", "Day", "Hebrew date"].concat(COLS.map(function (x) { return x[1]; }));
+  var rows = [], colors = [];
+  Object.keys(cal).sort().forEach(function (k) {
+    var d = cal[k], r = [k, d.weekday || "", d.hebrew || ""], bg = ["#ffffff", "#ffffff", "#ffffff"];
+    COLS.forEach(function (x) { var t = d.progs && d.progs[x[0]]; r.push(t || ""); bg.push(t ? "#ffffff" : GREY); });
+    if (d.weekday === "Sat") bg = bg.map(function (b) { return b === GREY ? GREY : "#fff8e1"; });
+    rows.push(r); colors.push(bg);
+  });
+  c.clear();
+  c.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
+  c.setFrozenRows(1);
+  if (rows.length) c.getRange(2, 1, rows.length, head.length).setNumberFormat("@").setValues(rows).setBackgrounds(colors);
+  c.setColumnWidth(1, 95); c.setColumnWidth(2, 60); c.setColumnWidth(3, 120);
+  for (var i = 0; i < COLS.length; i++) c.setColumnWidth(4 + i, 170);
+}
+
 function setup_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName("Learning");
@@ -81,6 +102,7 @@ function setup_() {
       ["✓ green = learned, with the time you checked it off.   ✗ red = not checked off.   Grey and empty = nothing to learn that day in that program (for example Shulchan Aruch on Friday and Shabbos)."],
       ["\"Learned\" shows how many of that day's programs are done. \"Last update\" is when the app last sent that day."],
       ["The app sends a day right after you check something off (when the phone is online). In Limud > Settings > Google Sheet backup, \"Send everything now\" re-sends every day from your start date."],
+      ["The \"Calendar\" tab lists every day ahead (to the end of the Jewish year) with what to learn in each program, from the schedules in the app. Shabbos rows are light yellow. Grey = nothing that day (or that program's luach doesn't reach that far yet, like Shulchan Aruch after Re'eh). It is refreshed when you tap \"Send everything now\", and once a week by itself."],
       ["If you uncheck something in the app, the row changes here too. Don't edit or move rows by hand; the app will write over them."],
       ["The main backup is still the recovery code in Limud > Settings. This sheet is an extra copy you can read and keep."]
     ];

@@ -197,6 +197,21 @@
     }
     return out;
   }
+  // every day from today to the end of the Jewish year (if that is under 2 months away, the year after)
+  function calendar() {
+    var out = {}, k = keyOf(new Date()), n = 0;
+    for (; n < 800; n++, k = addDays(k, 1)) {
+      var h = heb(addDays(k, 1));
+      if (h.m === "Tishri" && h.d === 1 && n > 60) { out[k] = calDay(k); break; }
+      out[k] = calDay(k);
+    }
+    return out;
+  }
+  function calDay(k) {
+    var d = sheetDay(k, null), o = { weekday: d.weekday, hebrew: d.hebrew, progs: {} };
+    for (var id in d.progs) o.progs[id] = d.progs[id].text;
+    return o;
+  }
   function sheetSend(all) {
     var url = get(SHEET);
     if (!url) return Promise.resolve(false);
@@ -210,20 +225,22 @@
       for (k in days) if (k <= today && JSON.stringify(days[k]) !== JSON.stringify(sent[k])) keys[k] = 1;
       if (!sent[today] && !(today in sent)) keys[today] = 1;
     }
-    var list = Object.keys(keys);
-    if (!list.length) return Promise.resolve(true);
+    var list = Object.keys(keys), withCal = all || Date.now() - (+get("limud:sheetCal") || 0) > 7 * 864e5;
+    if (!list.length && !withCal) return Promise.resolve(true);
+    if (!list.length) list = [today];
     var chunks = [];
     for (var i = 0; i < list.length; i += 120) chunks.push(list.slice(i, i + 120));
     return chunks.reduce(function (p, ch) {
       return p.then(function () {
         var body = { app: "limud", tz: Intl.DateTimeFormat().resolvedOptions().timeZone, days: {} };
         ch.forEach(function (key) { body.days[key] = sheetDay(key, days[key]); });
+        if (withCal && ch === chunks[0]) body.calendar = calendar();
         return fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).then(function () {
           ch.forEach(function (key) { sent[key] = days[key] || null; });
           rawSet(SHEETSENT, JSON.stringify(sent));
         });
       });
-    }, Promise.resolve()).then(function () { rawSet("limud:sheetAt", String(Date.now())); return true; });
+    }, Promise.resolve()).then(function () { rawSet("limud:sheetAt", String(Date.now())); if (withCal) rawSet("limud:sheetCal", String(Date.now())); return true; });
   }
 
   // ---------- panel inside Settings ----------
