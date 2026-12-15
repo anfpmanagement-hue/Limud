@@ -373,6 +373,7 @@ dialog.sheet::backdrop{ background: rgb(10 20 15 / .45); }
 <script src="nach-schedule.js"></script>
 <script src="chumash.js"></script>
 <script src="shulchan-aruch.js"></script>
+<script src="mishnayos.js"></script>
 <script>
 {
 /* ---------- helpers ---------- */
@@ -503,6 +504,34 @@ function shulchanAruch(k) {
   return { text: "סימן " + siman + " סעיף " + seif, sub: "Hilchos Shabbos", detail: mb ? "משנה ברורה " + mb : "", line: "סי׳ " + siman + " ס׳ " + seif + (mb ? ", מ״ב " + mb : "") };
 }
 
+/* ---------- Mishnayos Yomi (Halperin luach, all of Shas in a year, 1 Tishrei - 29 Elul) ---------- */
+const MISH_T = typeof MISHNAYOS === "object" ? MISHNAYOS : {};
+function mishDay(k) {
+  const h = heb(k);
+  let m = h.m;
+  if (m === "Adar I") return null;          // the luach has one Adar: learned in Adar II
+  if (m === "Adar II") m = "Adar";
+  const e = (MISH_T[m] || [])[h.d];
+  if (!e) return null;                      // 30 Cheshvan: not on the luach
+  if (m === "Kislev" && h.d === 29 && heb(addDays(k, 1)).m !== "Kislev") { // short Kislev: add the 30th
+    const x = MISH_T.Kislev[30];
+    return [e[0], e[1], e[2], x[3], x[4], x[5]];
+  }
+  return e;
+}
+function mishnayos(k) {
+  const e = mishDay(k);
+  if (!e) return null;
+  const [mas, fp, fm, tm_, tp, tm] = e, g = gem;
+  let text;
+  if (tm_ !== mas) text = `${mas} ${g(fp)}:${g(fm)} – ${tm_} ${tm ? g(tp) + ":" + g(tm) : "פרק " + g(tp)}`;
+  else if (tp === fp && tm === fm) text = `${mas} ${g(fp)}:${g(fm)}`;
+  else if (tp === fp) text = `${mas} ${g(fp)}:${g(fm)}–${g(tm)}`;
+  else text = `${mas} ${g(fp)}:${g(fm)} – ${g(tp)}:${g(tm)}`;
+  const detail = `פרק ${g(fp)} משנה ${g(fm)} עד ${tm_ !== mas ? tm_ + " " : ""}פרק ${g(tp)}${tm ? " משנה " + g(tm) : ""}`;
+  return { text, sub: "", detail, line: text };
+}
+
 /* ---------- all programs, in the order they show ---------- */
 const PROGS = [
   { id: "daf", short: "Daf", kind: () => "Daf Yomi", get: k => { const d = daf(k); return { text: d.text, sub: d.sub, line: d.text }; } },
@@ -510,6 +539,7 @@ const PROGS = [
   { id: "chumash", short: "Chumash", kind: () => "Chumash with Rashi", get: chumash },
   { id: "sa", short: "Shulchan Aruch", kind: () => "Shulchan Aruch Yomi", get: shulchanAruch },
   { id: "tehillim", short: "Tehillim", kind: () => "Tehillim Yomi", get: tehillim },
+  { id: "mishnayos", short: "Mishnayos", kind: () => "Mishnayos Yomi", get: mishnayos },
 ];
 const PROG = Object.fromEntries(PROGS.map(p => [p.id, p]));
 const items = k => PROGS.filter(p => p.get(k)).map(p => p.id);
@@ -713,6 +743,7 @@ function itemsBlock(k) {
   for (const p of PROGS) {
     if (p.get(k)) out += limudButton(k, p.id);
     else if (p.id === "nach") out += `<div class="nolimud"><b>No Nach scheduled</b>The schedule has no Nach on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`;
+    else if (p.id === "mishnayos" && Object.keys(MISH_T).length) out += `<div class="nolimud"><b>No Mishnayos today</b>The Mishnayos luach has nothing on ${he(hnum(heb(k).d) + " " + (MHE[heb(k).m] || heb(k).m))}.</div>`;
     else if (p.id === "sa" && saOff(k)) out += `<div class="nolimud"><b>No Shulchan Aruch today</b>The luach has a break: ${he(saOff(k))}.</div>`;
   }
   return `<div class="items">${out}</div>`;
