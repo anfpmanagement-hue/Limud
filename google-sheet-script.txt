@@ -16,9 +16,23 @@ var COLS = [
 var HEAD = ["Date", "Day", "Hebrew date"].concat(COLS.map(function (c) { return c[1]; })).concat(["Learned", "Last update"]);
 var GREEN = "#d9ead3", RED = "#f4cccc", GREY = "#f3f3f3";
 
+// Works inside a sheet (Extensions > Apps Script) or on its own (script.google.com, e.g. from a phone):
+// on its own it makes a Google Sheet called "Limud" in your Drive the first time.
+function book_() {
+  var ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (ss) return ss;
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty("sheetId");
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  ss = SpreadsheetApp.create("Limud");
+  props.setProperty("sheetId", ss.getId());
+  return ss;
+}
+
 function doGet() {
+  var ss = book_();
   setup_();
-  return ContentService.createTextOutput("Limud sheet backup is working. Paste this link into Limud > Settings.");
+  return ContentService.createTextOutput("Limud sheet backup is working. Your sheet: " + ss.getUrl() + "  Paste this page's link into Limud > Settings.");
 }
 
 function doPost(e) {
@@ -60,7 +74,7 @@ function doPost(e) {
 
 // "Calendar" tab: every day ahead with what to learn in each program (from the schedules in the app).
 function writeCalendar_(cal) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = book_();
   var c = ss.getSheetByName("Calendar") || ss.insertSheet("Calendar", 1);
   var head = ["Date", "Day", "Hebrew date"].concat(COLS.map(function (x) { return x[1]; }));
   var rows = [], colors = [];
@@ -79,7 +93,7 @@ function writeCalendar_(cal) {
 }
 
 function setup_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = book_();
   var sh = ss.getSheetByName("Learning");
   if (!sh) {
     sh = ss.getSheets()[0];
