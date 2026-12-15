@@ -112,7 +112,7 @@ function setup_() {
       ["How this sheet works"],
       [""],
       ["This sheet is a copy of everything you check off in the Limud app. The app fills it in by itself; you don't type here."],
-      ["Each row is one day (newest on top). Each column is one learning program: Daf Yomi, Nach Yomi, Chumash with Rashi, Shulchan Aruch Yomi, Tehillim Yomi, and later Mishnayos Yomi."],
+      ["Each row is one day (newest on top). Each column is one learning program: Daf Yomi, Nach Yomi, Chumash with Rashi, Shulchan Aruch Yomi, Tehillim Yomi and Mishnayos Yomi."],
       ["✓ green = learned, with the time you checked it off.   ✗ red = not checked off.   Grey and empty = nothing to learn that day in that program (for example Shulchan Aruch on Friday and Shabbos)."],
       ["\"Learned\" shows how many of that day's programs are done. \"Last update\" is when the app last sent that day."],
       ["The app sends a day right after you check something off (when the phone is online). In Limud > Settings > Google Sheet backup, \"Send everything now\" re-sends every day from your start date."],

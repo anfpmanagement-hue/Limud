@@ -184,7 +184,19 @@
   }
   var TEH = ["", "א–ט", "י–יז", "יח–כב", "כג–כח", "כט–לד", "לה–לח", "לט–מג", "מד–מח", "מט–נד", "נה–נט", "ס–סה", "סו–סח", "סט–עא", "עב–עו", "עז–עח", "עט–פב", "פג–פז", "פח–פט", "צ–צו", "צז–קג", "קד–קה", "קו–קז", "קח–קיב", "קיג–קיח", "קיט, א–צו", "קיט, צז–קעו", "קכ–קלד", "קלה–קלט", "קמ–קמד", "קמה–קנ"];
   function tehText(k) { var d = heb(k).d; return "תהילים " + (d === 29 && heb(addDays(k, 1)).d === 1 ? "קמ–קנ" : TEH[d]); }
-  var PROGTEXT = { daf: dafText, nach: nachText, chumash: chumashText, sa: saText, tehillim: tehText };
+  function mishText(k) {
+    if (typeof MISHNAYOS !== "object") return null;
+    var h = heb(k), m = h.m === "Adar II" ? "Adar" : h.m;
+    if (m === "Adar I") return null;
+    var e = (MISHNAYOS[m] || [])[h.d];
+    if (!e) return null;
+    if (m === "Kislev" && h.d === 29 && heb(addDays(k, 1)).m !== "Kislev") { var x = MISHNAYOS.Kislev[30]; e = [e[0], e[1], e[2], x[3], x[4], x[5]]; }
+    var g = gem, a = e[0] + " " + g(e[1]) + ":" + g(e[2]);
+    if (e[3] !== e[0]) return a + " – " + e[3] + " " + (e[5] ? g(e[4]) + ":" + g(e[5]) : "פרק " + g(e[4]));
+    if (e[4] === e[1] && e[5] === e[2]) return a;
+    return e[4] === e[1] ? a + "–" + g(e[5]) : a + " – " + g(e[4]) + ":" + g(e[5]);
+  }
+  var PROGTEXT = { daf: dafText, nach: nachText, chumash: chumashText, sa: saText, tehillim: tehText, mishnayos: mishText };
   function sheetDay(k, rec) {
     var h = heb(k), out = { weekday: dateOf(k).toLocaleDateString("en-US", { weekday: "short" }), hebrew: punct(gem(h.d)) + " " + (MHE[h.m] || h.m) + " " + punct(gem(h.y % 1000)), progs: {} };
     rec = rec || {};
