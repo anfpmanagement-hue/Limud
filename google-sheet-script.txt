@@ -1,0 +1,92 @@
+/**
+ * Limud – Google Sheet backup.
+ * Paste this whole script into the sheet (Extensions > Apps Script), save, then
+ * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ * Copy the web app link into Limud > Settings > Google Sheet backup.
+ * The Limud app sends every day here; each day is one row, each learning program one column.
+ */
+var COLS = [
+  ["daf", "Daf Yomi"],
+  ["nach", "Nach Yomi"],
+  ["chumash", "Chumash with Rashi"],
+  ["sa", "Shulchan Aruch Yomi"],
+  ["tehillim", "Tehillim Yomi"],
+  ["mishnayos", "Mishnayos Yomi"]
+];
+var HEAD = ["Date", "Day", "Hebrew date"].concat(COLS.map(function (c) { return c[1]; })).concat(["Learned", "Last update"]);
+var GREEN = "#d9ead3", RED = "#f4cccc", GREY = "#f3f3f3";
+
+function doGet() {
+  setup_();
+  return ContentService.createTextOutput("Limud sheet backup is working. Paste this link into Limud > Settings.");
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var data = JSON.parse(e.postData.contents);
+    if (data.app !== "limud" || !data.days) return ContentService.createTextOutput("ignored");
+    var sh = setup_();
+    var last = sh.getLastRow();
+    var keys = last > 1 ? sh.getRange(2, 1, last - 1, 1).getDisplayValues().map(function (r) { return r[0]; }) : [];
+    var rowOf = {};
+    keys.forEach(function (k, i) { rowOf[k] = i + 2; });
+    var stamp = Utilities.formatDate(new Date(), data.tz || "America/New_York", "MMM d, yyyy h:mm a");
+    Object.keys(data.days).sort().forEach(function (k) {
+      var d = data.days[k], vals = [k, d.weekday || "", d.hebrew || ""], colors = ["#ffffff", "#ffffff", "#ffffff"], done = 0, due = 0;
+      COLS.forEach(function (c) {
+        var p = d.progs && d.progs[c[0]];
+        if (!p) { vals.push(""); colors.push(GREY); return; }
+        due++;
+        if (p.done) done++;
+        vals.push((p.done ? "✓ " : "✗ ") + p.text + (p.done && p.time ? "  (" + p.time + ")" : ""));
+        colors.push(p.done ? GREEN : RED);
+      });
+      vals.push(done + " of " + due); colors.push(done === due && due ? GREEN : "#ffffff");
+      vals.push(stamp); colors.push("#ffffff");
+      var row = rowOf[k];
+      if (!row) { row = sh.getLastRow() + 1; rowOf[k] = row; }
+      var r = sh.getRange(row, 1, 1, vals.length);
+      r.setNumberFormat("@").setValues([vals]).setBackgrounds([colors]);
+    });
+    if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).sort({ column: 1, ascending: false });
+    return ContentService.createTextOutput("ok");
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function setup_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName("Learning");
+  if (!sh) {
+    sh = ss.getSheets()[0];
+    if (sh.getLastRow() > 0 || sh.getName() === "How this works") sh = ss.insertSheet("Learning", 0); else sh.setName("Learning");
+  }
+  if (sh.getRange(1, 1).getValue() !== "Date" || sh.getLastColumn() < HEAD.length) {
+    sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 95); sh.setColumnWidth(2, 90); sh.setColumnWidth(3, 120);
+    for (var i = 0; i < COLS.length; i++) sh.setColumnWidth(4 + i, 190);
+    sh.setColumnWidth(4 + COLS.length, 80); sh.setColumnWidth(5 + COLS.length, 150);
+  }
+  if (!ss.getSheetByName("How this works")) {
+    var h = ss.insertSheet("How this works");
+    var lines = [
+      ["How this sheet works"],
+      [""],
+      ["This sheet is a copy of everything you check off in the Limud app. The app fills it in by itself; you don't type here."],
+      ["Each row is one day (newest on top). Each column is one learning program: Daf Yomi, Nach Yomi, Chumash with Rashi, Shulchan Aruch Yomi, Tehillim Yomi, and later Mishnayos Yomi."],
+      ["✓ green = learned, with the time you checked it off.   ✗ red = not checked off.   Grey and empty = nothing to learn that day in that program (for example Shulchan Aruch on Friday and Shabbos)."],
+      ["\"Learned\" shows how many of that day's programs are done. \"Last update\" is when the app last sent that day."],
+      ["The app sends a day right after you check something off (when the phone is online). In Limud > Settings > Google Sheet backup, \"Send everything now\" re-sends every day from your start date."],
+      ["If you uncheck something in the app, the row changes here too. Don't edit or move rows by hand; the app will write over them."],
+      ["The main backup is still the recovery code in Limud > Settings. This sheet is an extra copy you can read and keep."]
+    ];
+    h.getRange(1, 1, lines.length, 1).setValues(lines).setWrap(true);
+    h.getRange(1, 1).setFontWeight("bold").setFontSize(14);
+    h.setColumnWidth(1, 700);
+  }
+  return sh;
+}

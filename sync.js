@@ -80,6 +80,7 @@
           if (!sessionStorage.getItem("limud:reloaded")) { sessionStorage.setItem("limud:reloaded", "1"); location.reload(); }
         }
         refreshPanel();
+        sheetSend(false).catch(function () {});
       })
       .catch(function () { lastState = "offline"; showState(); })
       .then(function () { busy = false; if (again) { again = false; later(); } });
@@ -126,6 +127,105 @@
       .then(function (j) { if (!j.ok) throw new Error(j.why || "The test didn't go through (" + (j.result || "unknown") + ")."); });
   }
 
+  // ---------- Google Sheet backup (optional): one row per day, one column per program ----------
+  var SHEET = "limud:sheet", SHEETSENT = "limud:sheetSent";
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function dateOf(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2], 12); }
+  function addDays(k, n) { var d = dateOf(k); d.setDate(d.getDate() + n); return keyOf(d); }
+  var GL = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"], GT = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"], GH = ["", "ק", "ר", "ש", "ת"];
+  function gem(n) { var s = GH[Math.floor(n / 100)] || "", r = n % 100; return s + (r === 15 ? "טו" : r === 16 ? "טז" : GT[Math.floor(r / 10)] + GL[r % 10]); }
+  function punct(s) { return s.length === 1 ? s + "׳" : s.slice(0, -1) + "״" + s.slice(-1); }
+  function heb(k) {
+    var o = {};
+    new Intl.DateTimeFormat("en-u-ca-hebrew", { day: "numeric", month: "long", year: "numeric" }).formatToParts(dateOf(k)).forEach(function (p) { o[p.type] = p.value; });
+    return { d: parseInt(o.day, 10), m: o.month, y: parseInt(o.year, 10) };
+  }
+  var MHE = { Tishri: "תשרי", Heshvan: "חשון", Kislev: "כסלו", Tevet: "טבת", Shevat: "שבט", Adar: "אדר", "Adar I": "אדר א׳", "Adar II": "אדר ב׳", Nisan: "ניסן", Iyar: "אייר", Sivan: "סיון", Tamuz: "תמוז", Av: "אב", Elul: "אלול" };
+  var MAS = [["ברכות",64],["שבת",157],["עירובין",105],["פסחים",121],["שקלים",22],["יומא",88],["סוכה",56],["ביצה",40],["ראש השנה",35],["תענית",31],["מגילה",32],["מועד קטן",29],["חגיגה",27],["יבמות",122],["כתובות",112],["נדרים",91],["נזיר",66],["סוטה",49],["גיטין",90],["קידושין",82],["בבא קמא",119],["בבא מציעא",119],["בבא בתרא",176],["סנהדרין",113],["מכות",24],["שבועות",49],["עבודה זרה",76],["הוריות",14],["זבחים",120],["מנחות",110],["חולין",142],["בכורות",61],["ערכין",34],["תמורה",34],["כריתות",28],["מעילה",37],["נדה",73]];
+  function dafText(k) {
+    var total = 0, i, d = dateOf(k);
+    for (i = 0; i < MAS.length; i++) total += MAS[i][1] - 1;
+    var x = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2020, 0, 5)) / 864e5);
+    x = ((x % total) + total) % total;
+    for (i = 0; i < MAS.length; i++) {
+      if (x < MAS[i][1] - 1) {
+        var n = x + 2, name = MAS[i][0];
+        if (name === "מעילה") name = n <= 22 ? "מעילה" : n <= 25 ? "קינים" : n <= 33 ? "תמיד" : "מדות";
+        return name + " " + gem(n);
+      }
+      x -= MAS[i][1] - 1;
+    }
+    return "";
+  }
+  function nachText(k) {
+    if (typeof NACH !== "object") return null;
+    var h = heb(k), m = h.m === "Adar II" ? "Adar" : h.m;
+    if (m === "Adar I") return null;
+    var e = (NACH[m] || [])[h.d];
+    if (!e) return null;
+    if (e.indexOf("|") < 0) return e + " (חזרה)";
+    var p = e.split("|");
+    return p[1] === "א" && p[2] === "סוף" ? p[0] + " (כולו)" : p[2] === "סוף" ? p[0] + " " + p[1] + " עד הסוף" : p[0] + " " + p[1] + "–" + p[2];
+  }
+  var ALIYOS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שביעי"];
+  function chumashText(k) {
+    if (typeof CHUMASH !== "object") return null;
+    var dow = dateOf(k).getDay(), sh = addDays(k, 6 - dow);
+    for (var i = 0; i < 4 && !CHUMASH[sh]; i++) sh = addDays(sh, 7);
+    return CHUMASH[sh] ? CHUMASH[sh][0] + " " + ALIYOS[dow] : null;
+  }
+  function saText(k) {
+    if (typeof SHULCHAN_ARUCH !== "object") return null;
+    var dow = dateOf(k).getDay();
+    if (dow > 4) return null;
+    var w = SHULCHAN_ARUCH[addDays(k, -dow)], e = w ? w[1 + dow] : null;
+    return Object.prototype.toString.call(e) === "[object Array]" ? "סימן " + e[0] + " סעיף " + e[1] : null;
+  }
+  var TEH = ["", "א–ט", "י–יז", "יח–כב", "כג–כח", "כט–לד", "לה–לח", "לט–מג", "מד–מח", "מט–נד", "נה–נט", "ס–סה", "סו–סח", "סט–עא", "עב–עו", "עז–עח", "עט–פב", "פג–פז", "פח–פט", "צ–צו", "צז–קג", "קד–קה", "קו–קז", "קח–קיב", "קיג–קיח", "קיט, א–צו", "קיט, צז–קעו", "קכ–קלד", "קלה–קלט", "קמ–קמד", "קמה–קנ"];
+  function tehText(k) { var d = heb(k).d; return "תהילים " + (d === 29 && heb(addDays(k, 1)).d === 1 ? "קמ–קנ" : TEH[d]); }
+  var PROGTEXT = { daf: dafText, nach: nachText, chumash: chumashText, sa: saText, tehillim: tehText };
+  function sheetDay(k, rec) {
+    var h = heb(k), out = { weekday: dateOf(k).toLocaleDateString("en-US", { weekday: "short" }), hebrew: punct(gem(h.d)) + " " + (MHE[h.m] || h.m) + " " + punct(gem(h.y % 1000)), progs: {} };
+    rec = rec || {};
+    for (var id in PROGTEXT) {
+      var t = null;
+      try { t = PROGTEXT[id](k); } catch (e) {}
+      if (!t) continue;
+      var at = rec[id + "At"];
+      out.progs[id] = { text: t, done: rec[id] === true, time: rec[id] === true && at ? new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "" };
+    }
+    return out;
+  }
+  function sheetSend(all) {
+    var url = get(SHEET);
+    if (!url) return Promise.resolve(false);
+    var days = readDays(), sent = {}, today = keyOf(new Date()), keys = {}, k;
+    try { sent = JSON.parse(get(SHEETSENT) || "{}") || {}; } catch (e) {}
+    if (all) {
+      var first = get(START) || today;
+      for (k in days) if (k < first) first = k;
+      for (k = first; k <= today; k = addDays(k, 1)) keys[k] = 1;
+    } else {
+      for (k in days) if (k <= today && JSON.stringify(days[k]) !== JSON.stringify(sent[k])) keys[k] = 1;
+      if (!sent[today] && !(today in sent)) keys[today] = 1;
+    }
+    var list = Object.keys(keys);
+    if (!list.length) return Promise.resolve(true);
+    var chunks = [];
+    for (var i = 0; i < list.length; i += 120) chunks.push(list.slice(i, i + 120));
+    return chunks.reduce(function (p, ch) {
+      return p.then(function () {
+        var body = { app: "limud", tz: Intl.DateTimeFormat().resolvedOptions().timeZone, days: {} };
+        ch.forEach(function (key) { body.days[key] = sheetDay(key, days[key]); });
+        return fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }).then(function () {
+          ch.forEach(function (key) { sent[key] = days[key] || null; });
+          rawSet(SHEETSENT, JSON.stringify(sent));
+        });
+      });
+    }, Promise.resolve()).then(function () { rawSet("limud:sheetAt", String(Date.now())); return true; });
+  }
+
   // ---------- panel inside Settings ----------
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function when() {
@@ -136,7 +236,7 @@
     var w = when();
     return '<div class="field" id="lz-panel" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--rule)">' +
       '<label>Evening reminders</label>' +
-      '<p class="help">' + (reminders ? "On. At 7 PM and 10 PM (New York time) you get a reminder if today's Daf or Nach is not checked off. Not on Shabbos or Yom Tov." : "Get a reminder at 7 PM and 10 PM if today's learning is not checked off yet.") + '</p>' +
+      '<p class="help">' + (reminders ? "On. At 7 PM and 10 PM (New York time) you get a reminder if any of today's learning is not checked off. Not on Shabbos or Yom Tov." : "Get a reminder at 7 PM and 10 PM if today's learning is not checked off yet.") + '</p>' +
       '<div class="actions">' + (reminders
         ? '<button class="btn" data-lz="test">Send a test reminder</button><button class="btn" data-lz="off">Turn off</button>'
         : '<button class="btn primary" data-lz="on">Turn on reminders</button>') + '</div>' +
@@ -147,6 +247,16 @@
       '<label for="lz-code" style="margin-top:14px">Use a recovery code from before</label>' +
       '<input id="lz-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" style="font-size:16px">' +
       '<div class="actions"><button class="btn" data-lz="use">Bring back my learning</button></div>' +
+      '<label for="lz-sheet" style="margin-top:18px">Google Sheet backup</label>' +
+      '<p class="help">' + (get(SHEET) ? "On. Every day is copied to your Google Sheet, one column per learning program" + (get("limud:sheetAt") ? ". Last sent: " + esc(new Date(+get("limud:sheetAt")).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : "") + "." : "Keep a copy of your learning in a Google Sheet. Make the sheet once (steps below), then paste its link here.") + '</p>' +
+      '<input id="lz-sheet" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(get(SHEET) || "") + '" style="font-size:16px">' +
+      '<div class="actions"><button class="btn' + (get(SHEET) ? "" : " primary") + '" data-lz="sheet-save">Save link</button>' + (get(SHEET) ? '<button class="btn" data-lz="sheet-all">Send everything now</button>' : "") + '<button class="btn" data-lz="sheet-script">Copy the sheet script</button></div>' +
+      '<details style="margin-top:8px"><summary class="help" style="cursor:pointer">How to make the sheet (one time, on a computer)</summary><ol class="help" style="padding-left:20px;margin:6px 0">' +
+      '<li>Go to sheets.new to open a new Google Sheet. Name it "Limud".</li>' +
+      '<li>Click Extensions → Apps Script. Delete what is there.</li>' +
+      '<li>In Limud, tap "Copy the sheet script" and paste it into Apps Script. Click the save icon.</li>' +
+      '<li>Click Deploy → New deployment → the gear → Web app. Set "Execute as: Me" and "Who has access: Anyone". Click Deploy and allow access (if Google warns, click Advanced → Go to project).</li>' +
+      '<li>Copy the Web app link (it ends with /exec), paste it in the box above, tap "Save link". Everything is sent right away.</li></ol></details>' +
       '<p class="help" id="lz-msg" role="status"></p></div>';
   }
   function msg(t) { var m = document.getElementById("lz-msg"); if (m) m.textContent = t; }
@@ -185,6 +295,20 @@
         sync(true).then(function () {
           if (Notification && Notification.permission === "granted" && reminders === false) return turnOn().catch(function () {});
         }).then(function () { msg("Done. Your learning is back."); refreshPanel(); });
+      } else if (a === "sheet-save") {
+        var u = (document.getElementById("lz-sheet").value || "").trim();
+        if (!u) { rawSet(SHEET, ""); try { LS.removeItem(SHEET); } catch (e) {} refreshPanel(); msg("Google Sheet backup is off."); return; }
+        if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u)) { msg("That doesn't look like the Web app link. It starts with https://script.google.com/macros/s/ and ends with /exec."); return; }
+        rawSet(SHEET, u); rawSet(SHEETSENT, "{}");
+        msg("Saved. Sending all your days to the sheet…");
+        sheetSend(true).then(function () { refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { refreshPanel(); msg("Saved, but the phone is offline. It will send when you're online."); });
+      } else if (a === "sheet-all") {
+        msg("Sending every day…");
+        sheetSend(true).then(function () { refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { msg("Couldn't reach Google right now. Try again when online."); });
+      } else if (a === "sheet-script") {
+        fetch("google-sheet-script.txt", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
+          .then(function (t) { return navigator.clipboard.writeText(t); })
+          .then(function () { msg("Script copied. Paste it into Apps Script (step 3)."); }, function () { msg("Couldn't copy. Open anfpmanagement-hue.github.io/Limud/google-sheet-script.txt and copy it from there."); });
       } else if (a === "dismiss") {
         rawSet("limud:bannerOff", "1"); banner();
       }
