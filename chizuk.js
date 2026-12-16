@@ -157,7 +157,7 @@
       '<li>In Gmail, search for: from:9797236@gmail.com. Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read" and "Apply the label" (new label: Chizuk Yomi). Click "Create filter". Now these emails never ping.</li>' +
       '<li>Go to script.google.com (signed in to that same Gmail) and click "New project". Delete what is there.</li>' +
       '<li>In Limud, tap "Copy the Gmail script" and paste it in. Click the save icon.</li>' +
-      '<li>At the top, pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). That\'s it: it checks for new Chizuk emails every 10 minutes.</li></ol></details>' +
+      '<li>At the top, pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). That\'s it: it learns what time the Chizuk comes each day and only looks then.</li></ol></details>' +
       '<p class="help" id="cz-msg" role="status"></p></div>';
   }
   var body = document.getElementById("sheet-body");
