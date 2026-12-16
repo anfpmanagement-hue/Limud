@@ -1,0 +1,66 @@
+/**
+ * Limud – Daily Chizuk from Gmail.
+ * Put this in script.google.com (signed in to the Gmail that gets the Chizuk), save,
+ * pick "setup" next to Run and click Run once. Allow access.
+ * Every 10 minutes it looks for new Chizuk emails, sends the sheet to the Limud app,
+ * and keeps the email out of the inbox (label "Chizuk Yomi", archived, marked read).
+ */
+var FROM = "9797236@gmail.com";            // who sends the Chizuk
+var CODE = "__LIMUD_CODE__";               // your Limud recovery code (filled in by the app's "Copy" button)
+var LABEL = "Chizuk Yomi";
+var URL_ = "https://ahwgzmwxxqkbzdoievdb.supabase.co/functions/v1/limud-chizuk";
+
+function setup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === "check") ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger("check").timeBased().everyMinutes(10).create();
+  label_();
+  check();
+  Logger.log("Done. New Chizuk emails will show up in the Limud app within about 10 minutes.");
+}
+
+function label_() { return GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL); }
+
+function check() {
+  var props = PropertiesService.getScriptProperties();
+  var done = JSON.parse(props.getProperty("done") || "[]");
+  var lab = label_();
+  var threads = GmailApp.search("from:" + FROM + " newer_than:10d", 0, 30);
+  threads.forEach(function (th) {
+    th.getMessages().forEach(function (m) {
+      var id = m.getId();
+      if (done.indexOf(id) >= 0) return;
+      if (m.getFrom().toLowerCase().indexOf(FROM.toLowerCase()) < 0) { done.push(id); return; }
+      if (send_(m)) done.push(id);
+    });
+    th.addLabel(lab);
+    if (th.isInInbox()) th.moveToArchive();
+    if (th.isUnread()) th.markRead();
+  });
+  props.setProperty("done", JSON.stringify(done.slice(-300)));
+}
+
+function send_(m) {
+  var files = [];
+  m.getAttachments({ includeInlineImages: true, includeAttachments: true }).forEach(function (a) {
+    var type = (a.getContentType() || "").toLowerCase().split(";")[0];
+    if (!/^image\/(jpeg|png|gif|webp)$|^application\/pdf$/.test(type)) return;
+    if (/^image\//.test(type) && a.getSize() < 15000) return; // skip tiny logos and icons
+    files.push({ name: a.getName(), mime: type, b64: Utilities.base64Encode(a.getBytes()) });
+  });
+  if (!files.length) { // pictures linked inside the email
+    var re = /<img[^>]+src="(https:[^"]+)"/gi, x, n = 0;
+    while ((x = re.exec(m.getBody())) && n < 6) {
+      try {
+        var r = UrlFetchApp.fetch(x[1].replace(/&amp;/g, "&"), { muteHttpExceptions: true });
+        var b = r.getBlob(), t = (b.getContentType() || "").toLowerCase().split(";")[0];
+        if (r.getResponseCode() === 200 && /^image\/(jpeg|png|gif|webp)$/.test(t) && b.getBytes().length >= 15000) { files.push({ name: "picture", mime: t, b64: Utilities.base64Encode(b.getBytes()) }); n++; }
+      } catch (e) {}
+    }
+  }
+  var res = UrlFetchApp.fetch(URL_, {
+    method: "post", contentType: "application/json", muteHttpExceptions: true,
+    payload: JSON.stringify({ code: CODE, msgId: m.getId(), subject: m.getSubject(), received: m.getDate().toISOString(), body: m.getPlainBody(), files: files })
+  });
+  if (res.getResponseCode() !== 200) Logger.log("Limud said: " + res.getContentText());
+  return res.getResponseCode() === 200 || res.getResponseCode() === 400; // 400 = nothing usable in this email, don't retry
+}
