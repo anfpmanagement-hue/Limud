@@ -372,6 +372,7 @@
   function start() {
     attach();
     sync(true);
+    var cz = document.createElement("script"); cz.src = "chizuk.js"; document.body.appendChild(cz); // Daily Chizuk tab
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
