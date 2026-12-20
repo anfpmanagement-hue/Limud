@@ -334,6 +334,36 @@ dialog.sheet::backdrop{ background: rgb(10 20 15 / .45); }
 .btn.primary{ background: var(--binding); color: var(--on-binding); border-color: var(--binding); }
 .fine{ color: var(--ink-3); font-size: .85rem; margin-top: 16px; }
 
+/* ---------- Settings ---------- */
+.sheet-head{ position: sticky; top: 0; z-index: 1; background: var(--leaf); margin: 0 -18px; padding: 4px 18px 8px; border-bottom: 1px solid var(--rule); }
+.sg{ padding: 16px 0; border-top: 1px solid var(--rule); }
+#sheet-body > .sg:first-child, #lz-panel > .sg:first-child{ border-top: 0; }
+#lz-panel + .sg, .sg + .sg{ border-top: 1px solid var(--rule); }
+.sg-head{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sg-head h3{ font: 700 1.08rem/1.3 var(--ui); }
+.pill{ flex: 0 0 auto; font: 700 .78rem/1 var(--ui); padding: 6px 10px; border-radius: 999px; background: var(--binding-soft); color: var(--binding); }
+.pill.off{ background: var(--paper); color: var(--ink-2); }
+.pill.bad{ background: var(--missed-soft); color: var(--missed); }
+.probs{ list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.probs li{ padding: 10px 12px; border-radius: 10px; background: var(--missed-soft); color: var(--ink); font-size: .95rem; line-height: 1.45; }
+.probs small{ display: block; color: var(--ink-2); font-size: .8rem; margin-top: 2px; }
+.sg .help{ margin-top: 4px; }
+.sg .actions{ margin-top: 10px; }
+.sg-label{ display: block; font-weight: 700; font-size: .92rem; margin-top: 12px; }
+.sg input:not([type=file]){ display: block; width: 100%; margin-top: 8px; font: inherit; font-size: 16px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; min-height: 46px; padding: 0 12px; }
+.sg input:not([type=file]):focus{ border-color: var(--binding); outline: 2px solid var(--binding-soft); }
+.sg input[type=file]{ display: block; margin-top: 8px; font-size: 16px; max-width: 100%; }
+.code{ margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper); border: 1px dashed var(--ink-3); font: 600 1rem/1.3 ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .02em; white-space: nowrap; overflow-x: auto; user-select: all; }
+.sg details{ margin-top: 8px; }
+.sg summary{ min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--binding); cursor: pointer; list-style: none; }
+.sg summary::-webkit-details-marker{ display: none; }
+.sg summary::before{ content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .2s; margin-right: 2px; }
+.sg details[open] > summary::before{ transform: rotate(45deg); }
+.sg #sg-file details, #sg-file details{ margin-top: 0; }
+.steps{ padding-left: 20px; margin: 12px 0 0; display: grid; gap: 6px; }
+.sg-msg{ margin-top: 8px; color: var(--gilt); font-weight: 600; font-size: .92rem; }
+.sg-msg:empty{ display: none; }
+
 @media (max-width: 380px){
   main{ padding-left: 12px; padding-right: 12px; }
   .dayband{ margin: -8px -12px 0; }
@@ -932,18 +962,17 @@ function renderSheet() {
   } else if (sheet.type === "settings") {
     T.textContent = "Settings";
     const fc = firstChecked();
-    B.innerHTML = `<div class="field"><label for="startdate">Tracking started on</label>
-      <input type="date" id="startdate" value="${esc(startKey())}" max="${esc(todayKey())}">
-      <p class="help">Days before this are not counted as missed. ${store.start ? "You set this date." : fc ? "Right now it is the first day you checked off." : "Right now it is today."}</p></div>
-      <div class="actions"><button class="btn primary" data-act="savestart">Save date</button>${store.start ? `<button class="btn" data-act="resetstart">Use my first check-off</button>` : ""}</div>
-      <p class="fine">${coll ? "Your check-offs are saved to your account, so they show on your phone and computer." : "Your check-offs are saved on this phone. Make a backup now and then, so a new phone can get them back."}</p>
-      <div class="field" style="margin-top:18px"><label>Backup</label>
-      <div class="actions"><button class="btn" data-act="backup">Save a backup file</button><button class="btn" data-act="copybackup">Copy backup</button></div>
-      <label for="restoretext" style="margin-top:14px">Restore from a backup</label>
-      <textarea id="restoretext" rows="3" placeholder="Paste a backup here, or pick the file below" style="width:100%;font-family:inherit;font-size:16px;line-height:1.4;padding:10px;border-radius:10px;border:1px solid var(--ink-3);background:transparent;color:inherit"></textarea>
-      <input type="file" id="restorefile" accept=".json,application/json,text/plain" style="margin-top:8px;font-size:16px">
-      <div class="actions"><button class="btn" data-act="restore">Restore</button></div>
-      <p class="help" id="bkmsg" role="status"></p></div>`;
+    B.innerHTML = `<section class="sg" id="sg-start"><div class="sg-head"><h3>Missed days start from</h3></div>
+      <p class="help">Days before this date never count as missed. ${store.start ? "You picked this date." : fc ? "Right now it is the first day you checked off." : "Right now it is today."}</p>
+      <input type="date" id="startdate" aria-label="Missed days start from" value="${esc(startKey())}" max="${esc(todayKey())}">
+      <div class="actions"><button class="btn" data-act="savestart">Save date</button>${store.start ? `<button class="btn" data-act="resetstart">Use my first check-off</button>` : ""}</div></section>
+      <section class="sg" id="sg-file"><details><summary>Backup file</summary>
+      <p class="help">Not needed day to day: your learning is backed up automatically. Use this to keep a file copy, or to load one.</p>
+      <div class="actions"><button class="btn" data-act="backup">Save a backup file</button></div>
+      <label class="sg-label" for="restorefile">Load a backup file</label>
+      <input type="file" id="restorefile" accept=".json,application/json,text/plain">
+      <div class="actions"><button class="btn" data-act="restore">Load it</button></div></details>
+      <p class="sg-msg" id="bkmsg" role="status"></p></section>`;
   }
 }
 
@@ -993,7 +1022,7 @@ document.addEventListener("click", e => {
       if (KEY_RE.test(v) && v <= todayKey()) { store.start = v; saveLocal(); pushSettings(); dlg.close(); render(); }
       break;
     }
-    case "backup": case "copybackup": {
+    case "backup": {
       const txt = JSON.stringify({ app: "limud", v: 1, saved: Date.now(), start: store.start, days: store.days });
       const msg = $("#bkmsg");
       if (a === "copybackup") {
@@ -1019,8 +1048,7 @@ document.addEventListener("click", e => {
         saveLocal(); render(); const m2 = $("#bkmsg"); if (m2) m2.textContent = "Restored " + n + " days.";
       };
       const f = $("#restorefile").files[0];
-      if (f) f.text().then(apply); else if ($("#restoretext").value.trim()) apply($("#restoretext").value.trim());
-      else msg.textContent = "Paste a backup or pick a file first.";
+      if (f) f.text().then(apply); else msg.textContent = "Pick a backup file first.";
       break;
     }
     case "resetstart": store.start = null; saveLocal(); if (coll) push("settings"); dlg.close(); render(); break;

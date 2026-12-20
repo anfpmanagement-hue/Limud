@@ -37,6 +37,21 @@
     }).then(function (r) { if (!r.ok) throw new Error("save failed " + r.status); return r.json(); });
   }
 
+  // ---------- problems (shown at the top of Settings) ----------
+  var PROB = "limud:problems";
+  function probs() { try { return JSON.parse(get(PROB) || "[]") || []; } catch (e) { return []; } }
+  function addProblem(area, text) {
+    var l = probs().filter(function (p) { return p.area !== area; });
+    l.unshift({ area: area, text: String(text || "Something went wrong."), t: Date.now() });
+    rawSet(PROB, JSON.stringify(l.slice(0, 8)));
+    if (typeof refreshPanel === "function") refreshPanel();
+  }
+  function solved(area) {
+    var l = probs(), n = l.filter(function (p) { return p.area !== area; });
+    if (n.length !== l.length) { rawSet(PROB, JSON.stringify(n)); if (typeof refreshPanel === "function") refreshPanel(); }
+  }
+  window.limudProblem = { add: addProblem, solved: solved };
+
   // ---------- status line ----------
   function status(text, state) {
     var el = document.getElementById("status");
@@ -69,7 +84,7 @@
         reminders = !!res.reminders;
         rawSet(SENT, JSON.stringify(c.days));
         rawSet(LAST, String(Date.now()));
-        lastState = "ok"; showState();
+        lastState = "ok"; showState(); solved("backup");
         // anything saved in the cloud that this phone doesn't have (new phone / reinstall): bring it back
         var local = readDays(), add = 0;
         for (var k in res.days || {}) if (!local[k]) { local[k] = res.days[k]; add++; }
@@ -80,9 +95,9 @@
           if (!sessionStorage.getItem("limud:reloaded")) { sessionStorage.setItem("limud:reloaded", "1"); location.reload(); }
         }
         refreshPanel();
-        sheetSend(false).catch(function () {});
+        sheetSend(false).then(function () { solved("sheet"); }, function () { if (navigator.onLine) addProblem("sheet", "The Google Sheet didn't answer, so today wasn't copied there. It tries again next time. If this keeps happening, check the sheet's Web app link."); });
       })
-      .catch(function () { lastState = "offline"; showState(); })
+      .catch(function () { lastState = "offline"; showState(); if (navigator.onLine) addProblem("backup", "The backup server didn't answer. Your check-offs are safe on this phone and are sent as soon as it answers."); })
       .then(function () { busy = false; if (again) { again = false; later(); } });
   }
   function later() { clearTimeout(timer); timer = setTimeout(function () { sync(false); }, 1200); }
@@ -261,59 +276,92 @@
     var t = +get(LAST);
     return t ? new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
   }
+  function fmt(t) { return new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+  function head(title, on, onText, offText) { return '<div class="sg-head"><h3>' + title + '</h3><span class="pill' + (on ? "" : " off") + '">' + (on ? onText || "On" : offText || "Off") + '</span></div>'; }
   function panelHTML() {
-    var w = when();
-    return '<div class="field" id="lz-panel" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--rule)">' +
-      '<label>Evening reminders</label>' +
-      '<p class="help">' + (reminders ? "On. At 7 PM and 10 PM (New York time) you get a reminder if any of today's learning is not checked off. Not on Shabbos or Yom Tov." : "Get a reminder at 7 PM and 10 PM if today's learning is not checked off yet.") + '</p>' +
+    var w = when(), sheet = get(SHEET), sheetAt = get("limud:sheetAt");
+    var sheetForm =
+      '<label class="sg-label" for="lz-sheet">Web app link</label>' +
+      '<input id="lz-sheet" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(sheet || "") + '">' +
+      '<div class="actions"><button class="btn primary" data-lz="sheet-save">Save link</button><button class="btn" data-lz="sheet-script">Copy the sheet script</button></div>' +
+      '<ol class="help steps">' +
+      '<li>On a computer, go to sheets.new and name the sheet "Limud".</li>' +
+      '<li>Click Extensions → Apps Script and delete what is there.</li>' +
+      '<li>Tap "Copy the sheet script" here, paste it in, and click save.</li>' +
+      '<li>Click Deploy → New deployment → the gear → Web app. Set "Execute as: Me" and "Who has access: Anyone", then Deploy and allow access (if Google warns, click Advanced → Go to project).</li>' +
+      '<li>Copy the Web app link (it ends with /exec), paste it above and tap "Save link".</li></ol>';
+    var list = probs(), live = [];
+    if (reminders && "Notification" in window && Notification.permission !== "granted") live.push({ text: "Reminders are on, but notifications are blocked on this phone, so none can show. Allow them in Android Settings → Apps → Chrome (or Limud) → Notifications." });
+    var lt = +get(LAST), pend = Object.keys(changed().out).length;
+    if (pend && lt && Date.now() - lt > 2 * 864e5) live.push({ text: "Not backed up since " + fmt(lt) + ". Open the app while online so the backup can catch up." });
+    var all = live.concat(list), n = all.length;
+    var probHTML = '<section class="sg" id="sg-problems"><div class="sg-head"><h3>Problems</h3><span class="pill' + (n ? " bad" : "") + '">' + (n ? n + (n === 1 ? " to look at" : " to look at") : "All good") + '</span></div>' +
+      (n ? '<ul class="probs">' + all.map(function (p) { return '<li>' + esc(p.text) + (p.t ? '<small>' + esc(fmt(p.t)) + '</small>' : "") + '</li>'; }).join("") + '</ul>' +
+          (list.length ? '<div class="actions"><button class="btn" data-lz="clear">Clear the list</button></div>' : "")
+        : '<p class="help">Nothing went wrong. If a backup, reminder, sheet copy or Chizuk ever fails, it shows here.</p>') + '</section>';
+    return '<div id="lz-panel">' + probHTML +
+      '<section class="sg" id="sg-remind">' + head("Evening reminders", reminders) +
+      '<p class="help">' + (reminders ? "At 7 PM and 10 PM (New York time), only if something is still open. Not on Shabbos or Yom Tov." : "A reminder at 7 PM and 10 PM if today's learning is still open.") + '</p>' +
       '<div class="actions">' + (reminders
-        ? '<button class="btn" data-lz="test">Send a test reminder</button><button class="btn" data-lz="off">Turn off</button>'
+        ? '<button class="btn" data-lz="test">Send a test</button><button class="btn" data-lz="off">Turn off</button>'
         : '<button class="btn primary" data-lz="on">Turn on reminders</button>') + '</div>' +
-      '<label style="margin-top:18px">Automatic backup</label>' +
-      '<p class="help">Every check-off is backed up right away' + (w ? ". Last backup: " + esc(w) + "." : ", as soon as the phone is online.") + ' If you change phones or reinstall, type your recovery code below and everything comes back.</p>' +
-      '<p style="font:600 1.15rem/1.4 ui-monospace,Menlo,monospace;letter-spacing:.04em;margin:4px 0">' + esc(code) + '</p>' +
-      '<div class="actions"><button class="btn" data-lz="copy">Copy recovery code</button></div>' +
-      '<label for="lz-code" style="margin-top:14px">Use a recovery code from before</label>' +
-      '<input id="lz-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" style="font-size:16px">' +
-      '<div class="actions"><button class="btn" data-lz="use">Bring back my learning</button></div>' +
-      '<label for="lz-sheet" style="margin-top:18px">Google Sheet backup</label>' +
-      '<p class="help">' + (get(SHEET) ? "On. Every day is copied to your Google Sheet, one column per learning program" + (get("limud:sheetAt") ? ". Last sent: " + esc(new Date(+get("limud:sheetAt")).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : "") + "." : "Keep a copy of your learning in a Google Sheet. Make the sheet once (steps below), then paste its link here.") + '</p>' +
-      '<input id="lz-sheet" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(get(SHEET) || "") + '" style="font-size:16px">' +
-      '<div class="actions"><button class="btn' + (get(SHEET) ? "" : " primary") + '" data-lz="sheet-save">Save link</button>' + (get(SHEET) ? '<button class="btn" data-lz="sheet-all">Send everything now</button>' : "") + '<button class="btn" data-lz="sheet-script">Copy the sheet script</button></div>' +
-      '<details style="margin-top:8px"><summary class="help" style="cursor:pointer">How to make the sheet (one time, on a computer)</summary><ol class="help" style="padding-left:20px;margin:6px 0">' +
-      '<li>Go to sheets.new to open a new Google Sheet. Name it "Limud".</li>' +
-      '<li>Click Extensions → Apps Script. Delete what is there.</li>' +
-      '<li>In Limud, tap "Copy the sheet script" and paste it into Apps Script. Click the save icon.</li>' +
-      '<li>Click Deploy → New deployment → the gear → Web app. Set "Execute as: Me" and "Who has access: Anyone". Click Deploy and allow access (if Google warns, click Advanced → Go to project).</li>' +
-      '<li>Copy the Web app link (it ends with /exec), paste it in the box above, tap "Save link". Everything is sent right away.</li></ol></details>' +
-      '<p class="help" id="lz-msg" role="status"></p></div>';
+      '<p class="sg-msg" id="lz-msg-remind" role="status"></p></section>' +
+      '<section class="sg" id="sg-backup">' + head("Backup", lastState !== "offline", "On", "Waiting") +
+      '<p class="help">Every check-off is saved right away' + (w ? ". Last backup: " + esc(w) + "." : ", as soon as the phone is online.") + '</p>' +
+      '<label class="sg-label">Your recovery code</label>' +
+      '<p class="code" dir="ltr">' + esc(code) + '</p>' +
+      '<div class="actions"><button class="btn" data-lz="copy">Copy code</button></div>' +
+      '<details><summary>New phone? Bring back my learning</summary>' +
+      '<p class="help">Type the recovery code from your old phone and everything comes back.</p>' +
+      '<input id="lz-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">' +
+      '<div class="actions"><button class="btn primary" data-lz="use">Bring back my learning</button></div></details>' +
+      '<p class="sg-msg" id="lz-msg-backup" role="status"></p></section>' +
+      '<section class="sg" id="sg-sheet">' + head("Google Sheet copy", !!sheet) +
+      (sheet
+        ? '<p class="help">Every day is copied to your Google Sheet' + (sheetAt ? ". Last sent: " + esc(fmt(+sheetAt)) : "") + '.</p>' +
+          '<div class="actions"><button class="btn" data-lz="sheet-all">Send everything now</button></div>' +
+          '<details><summary>Change the link</summary>' + sheetForm + '<p class="help">To turn it off, empty the box and tap "Save link".</p></details>'
+        : '<p class="help">Optional. Keeps a copy of your learning in a Google Sheet. Set it up once, on a computer.</p>' +
+          '<details><summary>Set it up</summary>' + sheetForm + '</details>') +
+      '<p class="sg-msg" id="lz-msg-sheet" role="status"></p></section>' +
+      '</div>';
   }
-  function msg(t) { var m = document.getElementById("lz-msg"); if (m) m.textContent = t; }
+  var msgTo = "remind";
+  function msg(t) { var m = document.getElementById("lz-msg-" + msgTo); if (m) m.textContent = t; }
   function refreshPanel() {
     var p = document.getElementById("lz-panel");
-    if (p) { var keep = (document.getElementById("lz-msg") || {}).textContent || ""; p.outerHTML = panelHTML(); msg(keep); }
+    if (p) {
+      var keep = {};
+      ["remind", "backup", "sheet"].forEach(function (g) { var m = document.getElementById("lz-msg-" + g); keep[g] = m ? m.textContent : ""; });
+      var open = Array.prototype.map.call(p.querySelectorAll("details"), function (d) { return d.open; });
+      p.outerHTML = panelHTML();
+      ["remind", "backup", "sheet"].forEach(function (g) { var m = document.getElementById("lz-msg-" + g); if (m) m.textContent = keep[g]; });
+      var np = document.getElementById("lz-panel");
+      if (np) np.querySelectorAll("details").forEach(function (d, i) { if (open[i]) d.open = true; });
+    }
     banner();
   }
   function attach() {
     var body = document.getElementById("sheet-body");
     if (!body) return;
     new MutationObserver(function () {
-      if (document.getElementById("startdate") && !document.getElementById("lz-panel")) body.insertAdjacentHTML("beforeend", panelHTML());
+      if (document.getElementById("startdate") && !document.getElementById("lz-panel")) body.insertAdjacentHTML("afterbegin", panelHTML());
     }).observe(body, { childList: true });
     document.addEventListener("click", function (e) {
       var b = e.target.closest && e.target.closest("[data-lz]");
       if (!b) return;
       var a = b.getAttribute("data-lz");
+      msgTo = /^sheet/.test(a) ? "sheet" : (a === "copy" || a === "use") ? "backup" : "remind";
       if (a === "on" || a === "banner-on") {
         msg("Turning on…");
         turnOn().then(function () { refreshPanel(); return test(); })
-          .then(function () { msg("Reminders are on. A test reminder was just sent."); })
-          .catch(function (err) { refreshPanel(); msg(err.message); alertBanner(err.message); });
+          .then(function () { solved("remind"); msg("Reminders are on. A test reminder was just sent."); })
+          .catch(function (err) { addProblem("remind", err.message); msg(err.message); alertBanner(err.message); });
       } else if (a === "off") {
         turnOff().then(function () { refreshPanel(); msg("Reminders are off."); }, function () { msg("Couldn't reach the backup right now. Try again when online."); });
       } else if (a === "test") {
         msg("Sending…");
-        test().then(function () { msg("Sent. It should pop up in a few seconds."); }, function (err) { msg(err.message); });
+        test().then(function () { solved("remind"); msg("Sent. It should pop up in a few seconds."); }, function (err) { addProblem("remind", err.message); msg(err.message); });
       } else if (a === "copy") {
         navigator.clipboard.writeText(code).then(function () { msg("Copied. Save it in a note or email it to yourself."); }, function () { msg("Couldn't copy; write it down instead."); });
       } else if (a === "use") {
@@ -330,14 +378,16 @@
         if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(u)) { msg("That doesn't look like the Web app link. It starts with https://script.google.com/macros/s/ and ends with /exec."); return; }
         rawSet(SHEET, u); rawSet(SHEETSENT, "{}");
         msg("Saved. Sending all your days to the sheet…");
-        sheetSend(true).then(function () { refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { refreshPanel(); msg("Saved, but the phone is offline. It will send when you're online."); });
+        sheetSend(true).then(function () { solved("sheet"); refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { refreshPanel(); msg("Saved, but the phone is offline. It will send when you're online."); });
       } else if (a === "sheet-all") {
         msg("Sending every day…");
-        sheetSend(true).then(function () { refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { msg("Couldn't reach Google right now. Try again when online."); });
+        sheetSend(true).then(function () { solved("sheet"); refreshPanel(); msg("Sent. Open your Google Sheet to see it (it can take a minute)."); }, function () { msg("Couldn't reach Google right now. Try again when online."); });
       } else if (a === "sheet-script") {
         fetch("google-sheet-script.txt", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
           .then(function (t) { return navigator.clipboard.writeText(t); })
           .then(function () { msg("Script copied. Paste it into Apps Script (step 3)."); }, function () { msg("Couldn't copy. Open anfpmanagement-hue.github.io/Limud/google-sheet-script.txt and copy it from there."); });
+      } else if (a === "clear") {
+        rawSet(PROB, "[]"); refreshPanel();
       } else if (a === "dismiss") {
         rawSet("limud:bannerOff", "1"); banner();
       }

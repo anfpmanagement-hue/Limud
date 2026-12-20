@@ -139,7 +139,8 @@
       items = list;
       put(LIST, JSON.stringify(list));
       if (onChizuk()) renderTab();
-    }).catch(function () {});
+      if (window.limudProblem) window.limudProblem.solved("chizuk");
+    }).catch(function () { if (navigator.onLine && window.limudProblem) window.limudProblem.add("chizuk", "Couldn't load the Daily Chizuk sheets. It tries again each time you open the app."); });
   }
   function refresh() { load().then(maybePop); }
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refresh(); });
@@ -149,20 +150,24 @@
 
   // ---------- Settings: how to connect Gmail ----------
   function panel() {
-    return '<div class="field" id="cz-panel" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--rule)">' +
-      '<label>Daily Chizuk</label>' +
-      '<p class="help">The daily Chizuk email goes into its own Gmail folder (no ping) and shows up here in the Chizuk tab, and full screen the first time you open the app each day.' + (items.length ? " Last sheet: " + esc(enOf(items[0].day)) + "." : "") + '</p>' +
-      '<div class="actions"><button class="btn" data-czs="copy">Copy the Gmail script</button></div>' +
-      '<details style="margin-top:8px"><summary class="help" style="cursor:pointer">How to set it up (one time, on a computer, in the Gmail that gets the Chizuk)</summary><ol class="help" style="padding-left:20px;margin:6px 0">' +
-      '<li>In Gmail, search for: from:9797236@gmail.com. Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read" and "Apply the label" (new label: Chizuk Yomi). Click "Create filter". Now these emails never ping.</li>' +
-      '<li>Go to script.google.com (signed in to that same Gmail) and click "New project". Delete what is there.</li>' +
-      '<li>In Limud, tap "Copy the Gmail script" and paste it in. Click the save icon.</li>' +
-      '<li>At the top, pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). That\'s it: it learns what time the Chizuk comes each day and only looks then.</li></ol></details>' +
-      '<p class="help" id="cz-msg" role="status"></p></div>';
+    var on = items.length > 0;
+    var steps = '<ol class="help steps">' +
+      '<li>In Gmail, search for: from:9797236@gmail.com. Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read", "Apply the label" (new label: Chizuk Yomi) and "Also apply filter to matching conversations". Click "Create filter".</li>' +
+      '<li>Go to script.google.com (same Gmail) and click "New project". Delete what is there.</li>' +
+      '<li>Tap "Copy the Gmail script" here, paste it in, and click save.</li>' +
+      '<li>Pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). Done: it learns what time the Chizuk comes and only looks then.</li></ol>';
+    var copyBtn = '<div class="actions"><button class="btn' + (on ? "" : " primary") + '" data-czs="copy">Copy the Gmail script</button></div>';
+    return '<section class="sg" id="cz-panel"><div class="sg-head"><h3>Daily Chizuk</h3><span class="pill' + (on ? "" : " off") + '">' + (on ? "Connected" : "Not set up") + '</span></div>' +
+      (on
+        ? '<p class="help">New sheets show in the Chizuk tab, and full screen the first time you open the app each day. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
+          '<details><summary>Set it up again</summary>' + copyBtn + steps + '</details>'
+        : '<p class="help">Gets the daily Chizuk email from your Gmail, with no ping. Set it up once, on a computer, in the Gmail that gets the Chizuk.</p>' +
+          '<details><summary>Set it up</summary>' + copyBtn + steps + '</details>') +
+      '<p class="sg-msg" id="cz-msg" role="status"></p></section>';
   }
   var body = document.getElementById("sheet-body");
   if (body) new MutationObserver(function () {
-    if (document.getElementById("startdate") && !document.getElementById("cz-panel")) body.insertAdjacentHTML("beforeend", panel());
+    if (document.getElementById("startdate") && !document.getElementById("cz-panel")) { var bk = document.getElementById("sg-backup"); if (bk) bk.insertAdjacentHTML("afterend", panel()); else body.insertAdjacentHTML("afterbegin", panel()); }
   }).observe(body, { childList: true, subtree: true });
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest('[data-czs="copy"]');
