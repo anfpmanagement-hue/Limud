@@ -1,5 +1,5 @@
 // Keeps Limud working offline: serve saved files, refresh them in the background.
-const CACHE = "limud-v14";
+const CACHE = "limud-v15";
 const FILES = ["./", "index.html", "nach-schedule.js", "chumash.js", "shulchan-aruch.js", "mishnayos.js", "sync.js", "chizuk.js", "manifest.json", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -24,7 +24,8 @@ self.addEventListener("push", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const c of list) if ("focus" in c) { c.navigate ? c.navigate("./#today").catch(() => {}) : 0; return c.focus(); }
+    const url = (e.notification.data && e.notification.data.url) || "./#today";
+    for (const c of list) if ("focus" in c) { c.navigate ? c.navigate(url).catch(() => {}) : 0; return c.focus(); }
     return clients.openWindow((e.notification.data && e.notification.data.url) || "./#today");
   }));
 });

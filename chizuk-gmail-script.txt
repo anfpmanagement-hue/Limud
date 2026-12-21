@@ -1,5 +1,5 @@
 /**
- * Limud – Daily Chizuk from Gmail.
+ * Limud – Daily Chizuk and Hilchos Shabbos from Gmail.
  * Put this in script.google.com (signed in to the Gmail that gets the Chizuk), save,
  * pick "setup" next to Run and click Run once. Allow access.
  * It learns when the Chizuk usually arrives and only looks then:
@@ -9,9 +9,10 @@
  * Each new sheet is sent to the Limud app, and the email is kept out of the inbox
  * (label "Chizuk Yomi", archived, marked read).
  */
-var FROM = "9797236@gmail.com";            // who sends the Chizuk
+var FROM = "(office@hitchazkut-yomit.org.il OR 9797236@gmail.com)"; // who sends the Chizuk and the Hilchos Shabbos
 var CODE = "__LIMUD_CODE__";               // your Limud recovery code (filled in by the app's "Copy" button)
 var LABEL = "Chizuk Yomi";
+var TZ = "America/New_York";              // Aron is in New York: every time here is New York time
 var URL_ = "https://ahwgzmwxxqkbzdoievdb.supabase.co/functions/v1/limud-chizuk";
 
 function setup() {
@@ -22,7 +23,7 @@ function setup() {
     var at = props.getProperty("at");
     if (at) daily_(+at); else ScriptApp.newTrigger("hourly").timeBased().everyHours(1).create();
   }
-  Logger.log(props.getProperty("at") ? "Done. It looks every day around " + props.getProperty("at") + " minutes after midnight." : "Done. It looks once an hour until the first Chizuk email arrives.");
+  Logger.log(props.getProperty("at") ? "Done. It looks every day around " + Math.floor(props.getProperty("at") / 60) + ":" + ("0" + props.getProperty("at") % 60).slice(-2) + " New York time." : "Done. It looks once an hour until the first Chizuk email arrives.");
 }
 
 // --- the three kinds of runs ---
@@ -42,7 +43,7 @@ function again_() {
 
 // remember when it arrived (minutes after midnight) and look once a day a little after that time
 function learn_(date) {
-  var tz = Session.getScriptTimeZone();
+  var tz = TZ;
   var m = +Utilities.formatDate(date, tz, "H") * 60 + +Utilities.formatDate(date, tz, "m");
   var props = PropertiesService.getScriptProperties(), old = props.getProperty("at");
   if (old !== null && Math.abs(+old - m) < 25) return; // same time as usual: nothing to change
@@ -52,7 +53,7 @@ function learn_(date) {
 function daily_(m) {
   clear_();
   var t = Math.ceil((m + 5) / 15) * 15; // next quarter hour, at least 5 minutes after it usually comes
-  ScriptApp.newTrigger("daily").timeBased().atHour(Math.floor(t / 60) % 24).nearMinute(t % 60).everyDays(1).create();
+  ScriptApp.newTrigger("daily").timeBased().atHour(Math.floor(t / 60) % 24).nearMinute(t % 60).everyDays(1).inTimezone(TZ).create();
 }
 function clear_() { ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); }); }
 

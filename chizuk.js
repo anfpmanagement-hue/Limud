@@ -34,7 +34,10 @@
     ".cz-head h1{font:700 1.7rem/1.2 var(--ui)}.cz-head p{color:var(--ink-2);margin-top:2px}" +
     ".cz-card{background:var(--leaf);border:1px solid var(--rule);border-radius:18px;margin-top:18px;overflow:hidden}" +
     ".cz-card header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 16px;border-bottom:1px solid var(--rule)}" +
-    ".cz-card header b{font-weight:700}.cz-card header span{font:600 1.15rem var(--he);color:var(--ink-2)}" +
+    ".cz-card header b{font-weight:700}.cz-card header div{display:flex;flex-direction:column;gap:3px}" +
+    ".cz-kind{font:700 .74rem/1 var(--ui);letter-spacing:.02em;align-self:flex-start;padding:4px 8px;border-radius:999px;background:var(--binding-soft);color:var(--binding)}.cz-kind.cz-shabbos{background:var(--wood);color:var(--on-wood)}" +
+    ".cz-filters{margin-top:14px;display:inline-flex}" +
+    ".cz-card header span{font:600 1.15rem var(--he);color:var(--ink-2)}" +
     ".cz-card .new{color:var(--on-binding);background:var(--binding);border-radius:10px;padding:1px 8px;font:700 .75rem var(--ui);margin-left:8px}" +
     ".cz-img{display:block;width:100%;height:auto;background:var(--paper)}" +
     ".cz-body{padding:14px 16px;white-space:pre-wrap;font:500 1.15rem/1.6 var(--he)}" +
@@ -60,6 +63,18 @@
   var link = nav.querySelector('a[data-route="chizuk"]');
 
   function onChizuk() { return location.hash === "#chizuk"; }
+  // two kinds of sheet; both arrive the night before and show from a set hour of their day
+  var KINDS = { chizuk: { name: "Chizuk Yomi", hour: 9 }, shabbos: { name: "Hilchos Shabbos", hour: 13 } };
+  function kindOf(it) { return /הלכות\s*שבת/.test(it.subject || "") ? "shabbos" : "chizuk"; }
+  // New York time, whatever the phone is set to (Aron is in New York)
+  function ny() {
+    var o = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", hourCycle: "h23" }).formatToParts(new Date()).forEach(function (p) { o[p.type] = p.value; });
+    return { day: o.year + "-" + o.month + "-" + o.day, hour: +o.hour };
+  }
+  function released(it) { var n = ny(); return it.day < n.day || (it.day === n.day && n.hour >= KINDS[kindOf(it)].hour); }
+  function shown() { return items.filter(released); }
+  var filter = "all";
   function show() {
     var on = onChizuk();
     document.querySelectorAll("main > .view").forEach(function (v) { if (v !== view && on) v.classList.remove("on"); });
@@ -87,24 +102,29 @@
     return out;
   }
   function renderTab() {
-    var seen = seenMap(), list = "";
-    items.forEach(function (it) {
-      list += '<article class="cz-card"><header><b>' + esc(enOf(it.day)) + (seen[it.id] ? "" : '<span class="new">New</span>') + '</b><span lang="he" dir="rtl">' + esc(hebOf(it.day)) + "</span></header>" +
+    var seen = seenMap(), list = "", all = shown();
+    all.forEach(function (it) {
+      var k = kindOf(it);
+      if (filter !== "all" && filter !== k) return;
+      list += '<article class="cz-card"><header><div><span class="cz-kind cz-' + k + '">' + KINDS[k].name + '</span><b>' + esc(enOf(it.day)) + (seen[it.id] ? "" : '<span class="new">New</span>') + '</b></div><span lang="he" dir="rtl">' + esc(hebOf(it.day)) + "</span></header>" +
         '<button class="cz-open" data-cz="' + it.id + '" aria-label="Open full screen">' + itemHTML(it, false) + "</button></article>";
     });
-    view.innerHTML = '<div class="cz-wrap"><div class="cz-head"><h1>Daily Chizuk</h1><p>One sheet a day, newest on top. Tap a sheet to open it full screen.</p></div>' +
-      (list || '<div class="cz-empty"><b>No Chizuk yet</b>Each day\'s sheet shows up here a few minutes after the email comes in. To set it up, open Settings and look for "Daily Chizuk".</div>') + "</div>";
+    var F = [["all", "All"], ["chizuk", "Chizuk Yomi"], ["shabbos", "Hilchos Shabbos"]];
+    view.innerHTML = '<div class="cz-wrap"><div class="cz-head"><h1>Daily Chizuk</h1><p>Chizuk Yomi every morning from 9 AM, Hilchos Shabbos from 1 PM. Newest on top; tap one to open it full screen.</p></div>' +
+      (all.length ? '<div class="filters cz-filters" role="group" aria-label="Show">' + F.map(function (f) { return '<button data-czf="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + "</button>"; }).join("") + "</div>" : "") +
+      (list || (all.length ? '<div class="cz-empty"><b>Nothing here yet</b>No ' + (filter === "shabbos" ? "Hilchos Shabbos" : "Chizuk Yomi") + ' sheets so far.</div>'
+        : '<div class="cz-empty"><b>No sheets yet</b>Chizuk Yomi shows here each morning from 9 AM and Hilchos Shabbos from 1 PM. To set it up, open Settings and look for "Daily Chizuk".</div>')) + "</div>";
   }
 
   // ---------- full-screen sheet ----------
   function seenMap() { try { return JSON.parse(get(SEEN) || "{}") || {}; } catch (e) { return {}; } }
   function markSeen(id) { var s = seenMap(); s[id] = Date.now(); var ks = Object.keys(s); if (ks.length > 400) ks.sort(function (a, b) { return s[a] - s[b]; }).slice(0, ks.length - 400).forEach(function (k) { delete s[k]; }); put(SEEN, JSON.stringify(s)); }
-  function closePop() { var p = document.getElementById("cz-pop"); if (!p) return; markSeen(p.getAttribute("data-id")); p.remove(); document.documentElement.style.overflow = ""; if (onChizuk()) renderTab(); }
+  function closePop() { var p = document.getElementById("cz-pop"); if (!p) return; markSeen(p.getAttribute("data-id")); p.remove(); document.documentElement.style.overflow = ""; if (onChizuk()) renderTab(); setTimeout(maybePop, 250); }
   function openPop(it) {
     if (!it || document.getElementById("cz-pop")) return;
     document.body.insertAdjacentHTML("beforeend",
-      '<div id="cz-pop" role="dialog" aria-modal="true" aria-label="Daily Chizuk" data-id="' + it.id + '">' +
-      '<div class="bar"><div><b>Daily Chizuk</b><small>' + esc(enOf(it.day)) + ' · <span lang="he" dir="rtl">' + esc(hebOf(it.day)) + '</span></small></div>' +
+      '<div id="cz-pop" role="dialog" aria-modal="true" aria-label="' + KINDS[kindOf(it)].name + '" data-id="' + it.id + '">' +
+      '<div class="bar"><div><b>' + KINDS[kindOf(it)].name + '</b><small>' + esc(enOf(it.day)) + ' · <span lang="he" dir="rtl">' + esc(hebOf(it.day)) + '</span></small></div>' +
       '<button class="x" data-cz-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="in">' + itemHTML(it, true) + '<p class="hint">Tap anywhere to close</p></div></div>');
     document.documentElement.style.overflow = "hidden";
@@ -115,19 +135,28 @@
       if (t.closest(".cz-pdf")) return; // let the PDF link open
       e.preventDefault(); closePop(); return;
     }
+    var f = t.closest && t.closest("[data-czf]");
+    if (f) { filter = f.getAttribute("data-czf"); renderTab(); return; }
     var b = t.closest && t.closest("[data-cz]");
     if (b) { var id = +b.getAttribute("data-cz"); if (t.closest(".cz-pdf")) return; openPop(items.filter(function (x) { return x.id === id; })[0]); }
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePop(); });
 
-  // once a day: the newest sheet (from today or yesterday) pops up the first time the app is opened
+  // each kind's newest sheet (today's or yesterday's) pops up full screen once, after its hour
   function maybePop() {
-    var it = items[0];
-    if (!it || seenMap()[it.id]) return;
-    var y = new Date(); y.setDate(y.getDate() - 1);
-    if (it.day < keyOf(y)) return;
-    openPop(it);
+    if (document.getElementById("cz-pop")) return;
+    var seen = seenMap(), y = dateOf(ny().day); y.setDate(y.getDate() - 1);
+    var list = shown(), pick = null;
+    ["chizuk", "shabbos"].some(function (k) {
+      var it = list.filter(function (x) { return kindOf(x) === k; })[0];
+      if (it && !seen[it.id] && it.day >= keyOf(y)) { pick = it; return true; }
+      return false;
+    });
+    if (pick) openPop(pick);
   }
+  // the app may stay open past 9 AM or 1 PM: check again every minute
+  var shownCount = -1;
+  setInterval(function () { var n = shown().length; if (n !== shownCount) { shownCount = n; if (onChizuk()) renderTab(); maybePop(); } }, 60000);
 
   // ---------- load ----------
   function load() {
@@ -135,7 +164,7 @@
       method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_limit: 120 })
     }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
       if (!Array.isArray(list)) return;
-      if (!get(SEEN) && list.length) { var s = {}; list.slice(1).forEach(function (x) { s[x.id] = 1; }); put(SEEN, JSON.stringify(s)); } // first time: only the newest counts as new
+      if (!get(SEEN) && list.length) { var s = {}, keep = {}; list.forEach(function (x) { var k = kindOf(x); if (keep[k]) s[x.id] = 1; else keep[k] = 1; }); put(SEEN, JSON.stringify(s)); } // first time: only the newest of each kind counts as new
       items = list;
       put(LIST, JSON.stringify(list));
       if (onChizuk()) renderTab();
@@ -152,16 +181,16 @@
   function panel() {
     var on = items.length > 0;
     var steps = '<ol class="help steps">' +
-      '<li>In Gmail, search for: from:9797236@gmail.com. Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read", "Apply the label" (new label: Chizuk Yomi) and "Also apply filter to matching conversations". Click "Create filter".</li>' +
+      '<li>In Gmail, search for: from:(office@hitchazkut-yomit.org.il OR 9797236@gmail.com). Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read", "Apply the label" (new label: Chizuk Yomi) and "Also apply filter to matching conversations". Click "Create filter".</li>' +
       '<li>Go to script.google.com (same Gmail) and click "New project". Delete what is there.</li>' +
       '<li>Tap "Copy the Gmail script" here, paste it in, and click save.</li>' +
       '<li>Pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). Done: it learns what time the Chizuk comes and only looks then.</li></ol>';
     var copyBtn = '<div class="actions"><button class="btn' + (on ? "" : " primary") + '" data-czs="copy">Copy the Gmail script</button></div>';
     return '<section class="sg" id="cz-panel"><div class="sg-head"><h3>Daily Chizuk</h3><span class="pill' + (on ? "" : " off") + '">' + (on ? "Connected" : "Not set up") + '</span></div>' +
       (on
-        ? '<p class="help">New sheets show in the Chizuk tab, and full screen the first time you open the app each day. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
+        ? '<p class="help">Chizuk Yomi shows from 9 AM and Hilchos Shabbos from 1 PM, each with a ping (when reminders are on) and full screen once. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
           '<details><summary>Set it up again</summary>' + copyBtn + steps + '</details>'
-        : '<p class="help">Gets the daily Chizuk email from your Gmail, with no ping. Set it up once, on a computer, in the Gmail that gets the Chizuk.</p>' +
+        : '<p class="help">Gets the Chizuk Yomi and Hilchos Shabbos emails from your Gmail (they skip the inbox). Set it up once, on a computer, in the Gmail that gets the Chizuk.</p>' +
           '<details><summary>Set it up</summary>' + copyBtn + steps + '</details>') +
       '<p class="sg-msg" id="cz-msg" role="status"></p></section>';
   }
