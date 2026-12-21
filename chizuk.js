@@ -188,8 +188,8 @@
     var copyBtn = '<div class="actions"><button class="btn' + (on ? "" : " primary") + '" data-czs="copy">Copy the Gmail script</button></div>';
     return '<section class="sg" id="cz-panel"><div class="sg-head"><h3>Daily Chizuk</h3><span class="pill' + (on ? "" : " off") + '">' + (on ? "Connected" : "Not set up") + '</span></div>' +
       (on
-        ? '<p class="help">Chizuk Yomi shows from 9 AM and Hilchos Shabbos from 1 PM, each with a ping (when reminders are on) and full screen once. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
-          '<details><summary>Set it up again</summary>' + copyBtn + steps + '</details>'
+        ? '<p class="help">Claude brings the sheets in from your Gmail every night. Chizuk Yomi shows from 9 AM and Hilchos Shabbos from 1 PM, each with a ping (when reminders are on) and full screen once. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
+          '<details><summary>Other way: your own Gmail script</summary>' + copyBtn + steps + '</details>'
         : '<p class="help">Gets the Chizuk Yomi and Hilchos Shabbos emails from your Gmail (they skip the inbox). Set it up once, on a computer, in the Gmail that gets the Chizuk.</p>' +
           '<details><summary>Set it up</summary>' + copyBtn + steps + '</details>') +
       '<p class="sg-msg" id="cz-msg" role="status"></p></section>';
