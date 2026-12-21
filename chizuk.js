@@ -179,18 +179,17 @@
 
   // ---------- Settings: how to connect Gmail ----------
   function panel() {
-    var on = items.length > 0;
+    var on = items.some(function (x) { return x.source !== "claude"; }); // set up = sheets are coming from Aron's own Gmail script
     var steps = '<ol class="help steps">' +
-      '<li>In Gmail, search for: from:(office@hitchazkut-yomit.org.il OR 9797236@gmail.com). Click the settings icon in the search box, then "Create filter". Tick "Skip the Inbox", "Mark as read", "Apply the label" (new label: Chizuk Yomi) and "Also apply filter to matching conversations". Click "Create filter".</li>' +
-      '<li>Go to script.google.com (same Gmail) and click "New project". Delete what is there.</li>' +
+      '<li>On a computer, go to script.google.com (signed in to the Gmail that gets the Chizuk) and click "New project". Delete what is there.</li>' +
       '<li>Tap "Copy the Gmail script" here, paste it in, and click save.</li>' +
-      '<li>Pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). Done: it learns what time the Chizuk comes and only looks then.</li></ol>';
+      '<li>Pick "setup" next to the Run button and click Run. Allow access (if Google warns, click Advanced → Go to project). Done. It runs by itself in your Google account every night (no Claude needed), learns what time the Chizuk comes, and moves the emails out of your inbox into the label Chizuk Yomi.</li></ol>';
     var copyBtn = '<div class="actions"><button class="btn' + (on ? "" : " primary") + '" data-czs="copy">Copy the Gmail script</button></div>';
     return '<section class="sg" id="cz-panel"><div class="sg-head"><h3>Daily Chizuk</h3><span class="pill' + (on ? "" : " off") + '">' + (on ? "Connected" : "Not set up") + '</span></div>' +
       (on
-        ? '<p class="help">Claude brings the sheets in from your Gmail every night. Chizuk Yomi shows from 9 AM and Hilchos Shabbos from 1 PM, each with a ping (when reminders are on) and full screen once. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
-          '<details><summary>Other way: your own Gmail script</summary>' + copyBtn + steps + '</details>'
-        : '<p class="help">Gets the Chizuk Yomi and Hilchos Shabbos emails from your Gmail (they skip the inbox). Set it up once, on a computer, in the Gmail that gets the Chizuk.</p>' +
+        ? '<p class="help">Chizuk Yomi shows from 9 AM and Hilchos Shabbos from 1 PM, each with a ping (when reminders are on) and full screen once. Last sheet: ' + esc(enOf(items[0].day)) + '.</p>' +
+          '<details><summary>Set it up again</summary>' + copyBtn + steps + '</details>'
+        : '<p class="help">Gets the Chizuk Yomi and Hilchos Shabbos emails from your Gmail by itself, every night. Set it up once, on a computer (about 5 minutes).</p>' +
           '<details><summary>Set it up</summary>' + copyBtn + steps + '</details>') +
       '<p class="sg-msg" id="cz-msg" role="status"></p></section>';
   }
@@ -204,7 +203,7 @@
     var msg = document.getElementById("cz-msg"), code = get("limud:code");
     fetch("chizuk-gmail-script.txt", { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
       .then(function (t) { return navigator.clipboard.writeText(t.replace("__LIMUD_CODE__", code || "")); })
-      .then(function () { if (msg) msg.textContent = "Script copied (with your recovery code in it). Paste it into script.google.com (step 3)."; },
+      .then(function () { if (msg) msg.textContent = "Script copied (with your recovery code in it). Paste it into script.google.com (step 2)."; },
         function () { if (msg) msg.textContent = "Couldn't copy. Try again, or open the app in Chrome."; });
   });
 })();

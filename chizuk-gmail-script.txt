@@ -7,9 +7,11 @@
  *  - after that, once a day a few minutes after the usual time, and if it isn't there yet,
  *    again every 20 minutes for up to 3 hours. If the time changes, it moves with it.
  * Each new sheet is sent to the Limud app, and the email is kept out of the inbox
- * (label "Chizuk Yomi", archived, marked read).
+ * (label "Chizuk Yomi", archived, marked read), so no Gmail filter is needed.
+ * Runs inside your own Google account: no Claude needed.
  */
-var FROM = "(office@hitchazkut-yomit.org.il OR 9797236@gmail.com)"; // who sends the Chizuk and the Hilchos Shabbos
+var SENDERS = ["office@hitchazkut-yomit.org.il", "9797236@gmail.com"]; // who sends the Chizuk and the Hilchos Shabbos
+var FROM = "(" + SENDERS.join(" OR ") + ")";
 var CODE = "__LIMUD_CODE__";               // your Limud recovery code (filled in by the app's "Copy" button)
 var LABEL = "Chizuk Yomi";
 var TZ = "America/New_York";              // Aron is in New York: every time here is New York time
@@ -69,7 +71,8 @@ function check_() {
     th.getMessages().forEach(function (m) {
       var id = m.getId();
       if (done.indexOf(id) >= 0) return;
-      if (m.getFrom().toLowerCase().indexOf(FROM.toLowerCase()) < 0) { done.push(id); return; }
+      var from = m.getFrom().toLowerCase();
+      if (!SENDERS.some(function (x) { return from.indexOf(x) >= 0; })) { done.push(id); return; }
       if (send_(m)) { done.push(id); found++; if (!latest || m.getDate() > latest) latest = m.getDate(); }
     });
     th.addLabel(lab);
